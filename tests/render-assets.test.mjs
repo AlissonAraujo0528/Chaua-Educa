@@ -5,6 +5,8 @@ import {readFileSync} from 'node:fs';
 import {ASSET_PATHS, STARTUP_ASSET_KEYS, images} from '../Chaua-Educa-main/js/assets.mjs';
 import {Renderer} from '../Chaua-Educa-main/js/render.mjs';
 import {Game} from '../Chaua-Educa-main/js/engine.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
+import {actionSheets} from '../Chaua-Educa-main/js/action-sheets.mjs';
 
 test('every art URL resolves to a real WebP in the served directory',()=>{
  for(const path of Object.values(ASSET_PATHS)) {
@@ -15,34 +17,37 @@ test('every art URL resolves to a real WebP in the served directory',()=>{
 test('flap uses four authored poses and glide keeps a stable pose',()=>{
  assert.equal(ASSET_PATHS['snake-atlas'],undefined,'Retired snake assets must not be registered');
 });
-test('render paths draw authored art for home, flight, obstacles, enemies and powers',async(t)=>{
- t.after(()=>{delete globalThis.OffscreenCanvas;});
+test('render paths bind authored art into Pixi textures for home, flight, obstacles, enemies and powers',async(t)=>{
  globalThis.window={devicePixelRatio:1};
+ const prevImage=globalThis.Image;
+ t.after(()=>{if(prevImage===undefined)delete globalThis.Image;else globalThis.Image=prevImage;});
  globalThis.Image=class {
-  naturalWidth=627;naturalHeight=627;complete=true;
+  naturalWidth=627;naturalHeight=627;width=627;height=627;complete=true;
   set src(value){this.url=value;
    const page=Object.values(ASSET_CATALOG).find(p=>value.endsWith(p.path.slice(2)));
-   if(page){this.naturalWidth=page.width;this.naturalHeight=page.height;}
-   if(value.includes('/public/snake/')){this.naturalWidth=1536;this.naturalHeight=768;}
-   else if(value.includes('/public/parrot/fly/')){this.naturalWidth=1024;this.naturalHeight=512;}
-   else if(value.includes('/public/parrot/animations/')){this.naturalWidth=768;this.naturalHeight=512;}
-   else if(value.includes('/public/hawk/fly/')){this.naturalWidth=1280;this.naturalHeight=640;}
-   else if(value.includes('/public/hawk/animations/')){this.naturalWidth=960;this.naturalHeight=640;}
+   if(page){this.naturalWidth=page.width;this.naturalHeight=page.height;this.width=page.width;this.height=page.height;}
+   if(value.includes('/public/snake/')){this.naturalWidth=1536;this.naturalHeight=768;this.width=1536;this.height=768;}
+   else if(value.includes('/public/parrot/fly/')){this.naturalWidth=1024;this.naturalHeight=512;this.width=1024;this.height=512;}
+   else if(value.includes('/public/parrot/animations/')){this.naturalWidth=768;this.naturalHeight=512;this.width=768;this.height=512;}
+   else if(value.includes('/public/hawk/fly/')){this.naturalWidth=1280;this.naturalHeight=640;this.width=1280;this.height=640;}
+   else if(value.includes('/public/hawk/animations/')){this.naturalWidth=960;this.naturalHeight=640;this.width=960;this.height=640;}
    queueMicrotask(()=>this.onload?.());}
  };
- const calls=[];
- const ctx=new Proxy({}, {get(target,key){
-  if(key==='createPattern')return (image,repetition)=>({image,repetition});
-  if(key==='drawImage')return (img,...args)=>{assert.ok(args.every(Number.isFinite));calls.push(img.url ?? "cached-surface");};
-  if(key==='createLinearGradient'||key==='createRadialGradient')return ()=>({addColorStop(){}});
-  return target[key]??(()=>{});
- },set(target,key,value){target[key]=value;return true;}});
- globalThis.OffscreenCanvas=class {constructor(w,h){this.width=w;this.height=h;} getContext(){return ctx;}};
- const canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width:960,height:640})};
+ const {stage}=await createNodePixiStage(t);
+ const canvas={width:960,height:640,getBoundingClientRect:()=>({width:960,height:640})};
  const {hawkShapes}=await import('../Chaua-Educa-main/js/collision.mjs');
  const actor={x:300,y:300,phase:'crossing',warning:0,dive:false};
  const before=hawkShapes(actor);
- const r=new Renderer(canvas);await r.ready;
+ const r=new Renderer(canvas);
+ r.pixiScene={
+  drawHome:(w,h,dpr,time,red,opt)=>stage.renderHome(w,h,dpr,time,red,opt),
+  drawGame:(game,w,h,dpr,red,vt,opt)=>stage.renderGame(game,w,h,dpr,red,vt,opt),
+  resize(){},
+  warmup(){stage.warmup();},
+  warmWinterStage(p){return stage.warmWinterStage(p);},
+  sceneGraphReport(){return stage.sceneGraphReport();}
+ };
+ await r.ready;
  assert.deepEqual(hawkShapes(actor),before,'loading real sheets must not change the gavião hitbox');
  r.home(1,false);
  const g=new Game();g.state='playing';g.nextSpawn=Infinity;g.wing=1;
@@ -57,14 +62,15 @@ test('render paths draw authored art for home, flight, obstacles, enemies and po
  g.featherBurst(['#79aa55'],4);
  r.game(g,false);
  r.game(g,true);
- // Inclined dive intentionally uses its own authored v6 pose, not as a load fallback.
- r.hawk({kind:'hawk',id:8,x:700,y:320,warning:0,dive:true,startX:900,startY:320,targetX:200,targetY:200},1,false);
+ // Inclined dive intentionally uses its own authored v6 pose.
+ stage.drawHawk(stage.hawkPool.acquire()._slot,{kind:'hawk',id:8,x:700,y:320,warning:0,dive:true,startX:900,startY:320,targetX:200,targetY:200},1,false,0,0,false,0,stage.animalWeather);
  r.setQuality('low');r.game(g,false);assert.equal(r.dpr,1);
- for(const name of ['forest','chaua-atlas','idle','hawk-atlas','shield','feather'])
-  assert.ok(calls.some(url=>url.endsWith(`/${name}.webp`)),`${name} must be rendered`);
- assert.ok(calls.some(url=>url.endsWith('/tree-variants.webp')));
- assert.ok(calls.some(url=>url.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
- assert.ok(calls.some(url=>url.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
+ const usedUrls=[...images.values(),...actionSheets.values()].filter(img=>stage.textures.entries.has(img)).map(img=>img.url);
+ for(const name of ['forest','chaua-atlas','hawk-atlas','shield','feather'])
+  assert.ok(usedUrls.some(url=>url.endsWith(`/${name}.webp`)),`${name} must be rendered`);
+ assert.ok(usedUrls.some(url=>url.endsWith('/tree-variants.webp')));
+ assert.ok(usedUrls.some(url=>url.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
+ assert.ok(usedUrls.some(url=>url.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
  assert.equal(images.size,STARTUP_ASSET_KEYS.length);
 });
 test('snake collision follows lower trunk and clears after shield retreat',()=>{

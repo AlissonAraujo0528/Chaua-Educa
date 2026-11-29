@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const {chromium}=require('playwright');
+const {launchChromium}=require('./helpers/pixi-webgl.cjs');
 const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,acceptDownloads:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -75,7 +75,7 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
   assert.match(await labPage.locator('#chaua-qa-panel').textContent(),/winter-caps-compact-stages/);
   await labPage.locator('#chaua-qa-panel').getByRole('button',{name:'Executar voo de referência'}).waitFor();
   await labPage.locator('#chaua-perf-switch-a').click();
-  await labPage.waitForFunction(()=>document.querySelector('#chaua-qa-panel')?.textContent.includes('precomposed-snow'));
+  await labPage.waitForFunction(()=>document.querySelector('#chaua-qa-panel')?.textContent.includes('pixi-webgl-winter'));
   await labPage.locator('#chaua-perf-exit').click();
   await labPage.locator('#start-training:not([disabled])').waitFor();
   assert.equal(await labPage.locator('#chaua-qa-panel').count(),0,'exit returns to normal game');

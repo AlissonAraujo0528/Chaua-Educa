@@ -1,4 +1,3 @@
-import {setArtSurfaceFactory} from './art-surface.mjs';
 import {MatchPerformance,exportMatchReports,MATCH_PERF_SETTING} from './match-performance.mjs';
 import {seededRandom} from './encounters.mjs';
 import {FlightCues, nativeKeyboardTarget} from './flight-accessibility.mjs';
@@ -23,7 +22,7 @@ import DB from './database.js';
 import { Game, FlightClock, HEIGHT, STAGES } from './engine.mjs';
 import {journeyProgress} from './journey.mjs';
 import {GAME_VERSION} from './version.mjs';
-import { Renderer, drawBird } from './render.mjs';
+import { Renderer } from './render.mjs';
 
 const $ = selector => document.querySelector(selector);
 const app = $('#app');
@@ -45,25 +44,32 @@ const mobileDevice = isMobileFlightDevice(navigator, screen, matchMedia('(pointe
 app.classList.toggle('mobile-device', mobileDevice);
 document.documentElement.classList.toggle('mobile-device', mobileDevice);
 if(mobileDevice) $('.home-links').append($('#open-credits'));
+const quality=new VisualQuality(DB.readObject('chaua-visual-quality','auto'));
 const forestCanvas=$('#forest');
-let pixiScene=null,pixiPortrait=null,backendError=null;
-if(PERF_AB_VARIANT==='pixi-webgl-winter'){
-    try{
-        const {createPixiRenderer}=await import('./pixi-renderer.mjs');
-        pixiScene=await createPixiRenderer(forestCanvas,{background:true});
-        pixiPortrait=await createPixiRenderer($('#result-bird canvas'));
-        setArtSurfaceFactory(pixiScene.createSurface);
-    }catch(error){
-        pixiScene?.dispose();pixiScene=null;
-        backendError=String(error.message||error);
-        console.error('Falha ao inicializar Pixi WebGL',error);
-    }
+let pixiScene=null,backendError=null;
+try{
+    const {createPixiRenderer}=await import('./pixi-renderer.mjs');
+    pixiScene=await createPixiRenderer(forestCanvas,{
+        background:true,
+        quality:quality.level,
+        onContextLost(){
+            if(['playing','countdown','arrival'].includes(game.state))
+                pauseFlight('O contexto gráfico foi reiniciado em segundo plano. Continue quando estiver pronto.');
+        },
+        onContextRestored(){
+            sceneDirty=true;
+        }
+    });
+}catch(error){
+    pixiScene?.dispose();pixiScene=null;
+    backendError=String(error.message||error);
+    console.error('Falha ao inicializar Pixi WebGL',error);
 }
-const renderer = new Renderer(forestCanvas,pixiScene?.createSurface(8,8).getContext());
-renderer.flightBackend=pixiScene?'pixi-webgl':backendError?'pixi-webgl-failed':'canvas2d';
+const renderer = new Renderer(forestCanvas,null);
+if(pixiScene)renderer.pixiScene=pixiScene;
+renderer.flightBackend=pixiScene?'pixi-webgl':'pixi-webgl-failed';
 renderer.flightBackendError=backendError;
 renderer.homeMobileLayout=mobileDevice;
-const quality=new VisualQuality(DB.readObject('chaua-visual-quality','auto'));
 // Deterministic seed for controlled winter A/B/C tests; normal gameplay is random.
 const diagnosticParams=new URLSearchParams(location.search);
 const diagnosticLink=diagnosticParams.get('perf-test')==='1';
@@ -74,22 +80,21 @@ const seedQuery=diagnosticParams.get('test-seed');
 let benchmarkFlight=null;
 
 function drawScene(paint){
-    if(pixiScene){
-        try{
-            pixiScene.draw(paint);
-            return;
-        }catch(error){
-            renderer.flightBackend='pixi-webgl-failed';
-            renderer.flightBackendError=String(error.message||error);
-            console.error('Falha ao desenhar a cena com Pixi WebGL',error);
-            finishMatchPerformance('webgl-failed');
-            const fallback=new URL(location.href);
-            fallback.searchParams.set('perf-ab','precomposed-snow');
-            location.replace(fallback);
-            return;
+    if(!pixiScene)return;
+    try{
+        paint();
+    }catch(error){
+        renderer.flightBackend='pixi-webgl-failed';
+        renderer.flightBackendError=String(error.message||error);
+        console.error('Falha ao desenhar a cena com Pixi WebGL',error);
+        finishMatchPerformance('webgl-failed');
+        if(['playing','countdown','arrival'].includes(game.state)){
+            pauseFlight('Não foi possível renderizar a cena em WebGL. Recarregue a página para tentar novamente.');
+        }else{
+            $('#asset-status').hidden=false;
+            $('#asset-status').textContent='Não foi possível renderizar a floresta em WebGL. Recarregue a página para continuar.';
         }
     }
-    paint();
 }
 const beforeBenchmarkTick=game=>benchmarkFlight.replay.beforeTick(game);
 const fixedTestSeed=seedQuery!==null&&/^\d{1,10}$/.test(seedQuery)&&
@@ -113,7 +118,7 @@ const flightCues = new FlightCues();
 const controlsSide=DB.readObject('chaua-controls-side','right');
 app.dataset.controlsSide=controlsSide==='left'?'left':'right';
 let warningSounds=DB.readObject('chaua-warning-sounds',true)!==false;
-let assetsReady = false, lastOrientation = null, openingFlight = false;
+let assetsReady = false, lastOrientation = null, openingFlight = false, launchLandscapeGraceUntil = 0;
 let flightMissionIds = [];
 let flightLearning=createFlightLearning(),learningReturnFocus=null;
 {const saved=DB.readObject('chaua-sound',true);soundOn=typeof saved==='boolean'?saved:true;}
@@ -193,6 +198,7 @@ function resize() {
     insets.bottom=parseFloat(style.getPropertyValue('--safe-bottom'))||0;
     insets.left=parseFloat(style.getPropertyValue('--safe-left'))||0;
     renderer.resize();
+    pixiScene?.resize?.(forestCanvas.width, forestCanvas.height);
     if(!$('#home').hidden){
         const preview=$('.home-preview'),slot=preview?.getBoundingClientRect();
         if(slot?.width>0&&slot.height>0){
@@ -201,7 +207,8 @@ function resize() {
         }else renderer.homePreview=null;
     }else renderer.homePreview=null;
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
-    if(!openingFlight && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
+    const openingLandscape=game.state==='countdown'&&orientation==='landscape'&&performance.now()<launchLandscapeGraceUntil;
+    if(!openingFlight && !openingLandscape && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
         pauseFlight('A tela mudou de orientação. Confira os controles e continue quando estiver pronto.');
     }
     lastOrientation=orientation;
@@ -287,6 +294,7 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
     const mobile = isMobileFlightDevice(navigator, screen, matchMedia('(pointer: coarse)').matches);
     const wasFullscreen = document.fullscreenElement;
     const wasLandscape = innerWidth > innerHeight;
+    if(mobile && !wasLandscape)launchLandscapeGraceUntil=performance.now()+800;
     try {
         if(mobile){
             await requestFlightLandscape(app, document, screen);
@@ -632,22 +640,11 @@ function result() {
     // Reuse the same raster surface across flights; keep the authored result art.
     const birdProbe=activeProbe,birdAt=birdProbe?birdProbe.begin('ui.resultBird'):0;
     const birdCanvas = $('#result-bird canvas');
-    const paintPortrait=c=>{
-        c.setTransform(2,0,0,2,0,0);
-        drawBird(c,{x:68,y:53,scale:1.05,perched:true,surprise:!game.won,reduced:true});
-    };
-    if(pixiPortrait){
-        try{pixiPortrait.draw(paintPortrait);}
+    if(pixiScene?.renderPortrait){
+        try{pixiScene.renderPortrait(birdCanvas,{x:68,y:53,scale:1.05,perched:true,surprise:!game.won,reduced:true});}
         catch(error){
-            pixiPortrait.dispose();pixiPortrait=null;
             console.error('Falha ao desenhar o retrato com Pixi WebGL',error);
         }
-    }
-    if(!pixiPortrait){
-        const context=birdCanvas.getContext('2d');
-        context.setTransform(1,0,0,1,0,0);
-        context.clearRect(0,0,birdCanvas.width,birdCanvas.height);
-        paintPortrait(context);
     }
     if(birdProbe)birdProbe.end('ui.resultBird',birdAt);
     openDialog('#result-dialog'); $('#restart-button').focus({preventScroll:true}); resetPanelScroll($('#result-dialog'));
@@ -819,7 +816,7 @@ function frame(time) {
     const staticFrozen=game.state==='paused'||game.state==='quiz'||game.state==='trained'||game.state==='ended'||(game.state==='menu'&&openDialogEl!==null);
     const staticKey=staticFrozen?`${game.state}|${renderer.w}x${renderer.h}:${renderer.dpr}|${renderer.decoration}|${game.reducedMotion}|${assetsReady}|${getWeatherMode()}|${game.elapsed}|${game.stage}|${openDialogEl?.id||''}`:'';
     const shouldRender=!staticFrozen||sceneDirty||staticKey!==lastStaticKey;
-    if(shouldRender&&(!pixiScene||assetsReady)){
+    if(shouldRender&&pixiScene&&assetsReady){
         sceneDirty=false;lastStaticKey=staticKey;
         if (game.state === 'menu'){
             if(assetsReady&&time>=nextIdleWinterWarmAt&&renderer.warmNextWinterCap()){
@@ -886,13 +883,21 @@ $('#collection-dialog').addEventListener('close',()=>{
 let loadingGameAssets=false;
 async function prepareGameAssets(retry=false) {
     if(loadingGameAssets)return;
+    if(!pixiScene){
+        assetsReady=false;
+        $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
+        $('#asset-status').hidden=false;
+        $('#asset-status').textContent=`WebGL é necessário para abrir a floresta do Chauá. Ative a aceleração gráfica do navegador e recarregue a página.${backendError?` (${backendError})`:''}`;
+        $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
+        return;
+    }
     loadingGameAssets=true;assetsReady=false;
     $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
     $('#asset-status').hidden=false;$('#asset-status').textContent='Carregando as artes da floresta…';
     $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
     try {
         await (retry?renderer.initializeAssets():renderer.ready);
-        if(pixiScene)renderer.c=pixiScene.context;
+        pixiScene.warmup?.();
         assetsReady=true;sceneDirty=true;nextIdleWinterWarmAt=performance.now()+900;$('#asset-status').hidden=true;
         $('#btnStart').disabled=$('#inputPlayer').value.trim().length<3;
     } catch(error) {
@@ -951,11 +956,11 @@ function showSettings(fromPause=false){
     openDialog('#settings-dialog');
 }
 const PERF_LAB_PRESETS=Object.freeze({
-    'winter-default':{ab:'precomposed-snow',level:'deep',hz:60,replay:true,weather:'winter'},
+    'winter-default':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:true,weather:'winter'},
     'winter-compact':{ab:'winter-caps-compact-stages',level:'deep',hz:60,replay:true,weather:'winter'},
     'winter-batched':{ab:'compact-batched-flakes',level:'deep',hz:60,replay:true,weather:'winter'},
     'winter-pixi':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:true,weather:'winter'},
-    'storm-deep':{ab:'precomposed-snow',level:'deep',hz:60,replay:false,weather:'storm'}
+    'storm-deep':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:false,weather:'storm'}
 });
 function syncPerfLabControls(){
     const details=$('#perf-lab-details');
@@ -1042,7 +1047,7 @@ if(diagnosticLink){
             if(getWeatherMode()!=='winter')throw new Error('O voo de referência requer ?clima=winter.');
             await assetPreparation;
             if(!assetsReady)throw new Error('Aguarde o carregamento das artes do jogo.');
-            if(PERF_AB_VARIANT==='pixi-webgl-winter'&&!pixiScene)
+            if(!pixiScene)
                 throw new Error(renderer.flightBackendError||'O renderizador WebGL ainda está carregando.');
             await launchFlight(false,null,{
                 fixture:reference.WINTER_REPLAY,replay:new reference.WinterReplay(),startCapture

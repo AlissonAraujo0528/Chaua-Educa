@@ -1,26 +1,28 @@
-const {chromium}=require('playwright');
+const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const OUT='test-results/climate-v3';
 fs.mkdirSync(OUT,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   for(const [mode,width,height] of [['aventura',1366,638],['tranquilo',390,844]]){
    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await installWebglHarness(page);
    await page.route(/\/js\/script\.js(?:\?.*)?$/,route=>route.fulfill({contentType:'text/javascript',body:''}));
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
    await page.evaluate(async(mode)=>{
-    const [{Renderer},{Game},{setWeatherMode}]=await Promise.all([
-     import('/js/render.mjs'),import('/js/engine.mjs'),import('/js/weather.mjs')
+    const [{Game},{setWeatherMode}]=await Promise.all([
+     import('/js/engine.mjs'),import('/js/weather.mjs')
     ]);
     setWeatherMode('auto');
     const canvas=document.createElement('canvas');
     canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh';
     document.body.replaceChildren(canvas);
-    window.renderer=new Renderer(canvas);await renderer.ready;
+    const {renderer,stage}=await window.createTestWebglRenderer(canvas,{width:innerWidth,height:innerHeight});
+    window.renderer=renderer;window.stage=stage;
     window.game=new Game({seed:104});game.state='playing';game.mode=mode;
     game.stage=3;game.stageAge=12;game.distance=28000;game.score=560;
     game.y=320;game.sceneTime=42;game.nextSpawn=Infinity;
@@ -40,13 +42,13 @@ fs.mkdirSync(OUT,{recursive:true});
      return {
       season,progress,score:game.score,distance:game.distance,
       rain:journeyRain(game),snow:winterAmount(game),
-      frames:renderer.seasonalBackdrop.frames.size,width:renderer.w,height:renderer.h
+      frames:stage.seasonalLayer.frames.length,width:renderer.w,height:renderer.h
      };
     },{progress,id});
     assert.equal(data.season.to,id,name+' season index mismatch');
     assert.equal(data.season.from,id,name+' scene not fully established');
     assert.equal(data.score,560);assert.equal(data.distance,28000);
-    assert.ok(data.frames<=2&&data.frames>=1,'season surface cache overflow');
+    assert.equal(data.frames,4,'seasonal atlas frames missing');
     assert.ok(data.width>0&&data.height>0,'empty canvas');
     if(name==='winter'){assert.equal(data.snow,1);assert.equal(data.rain,0)}
     if(name==='autumn')assert.ok(data.rain>.75);

@@ -3,29 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, STEP } from '../Chaua-Educa-main/js/engine.mjs';
 import { birdBlend, hawkBlend, impactPose, borderCells } from '../Chaua-Educa-main/js/motion.mjs';
-import { Renderer, drawBird } from '../Chaua-Educa-main/js/render.mjs';
 import { images } from '../Chaua-Educa-main/js/assets.mjs';
 import {preloadActionSheets} from '../Chaua-Educa-main/js/action-sheets.mjs';
+import {preloadSnakeA2} from '../Chaua-Educa-main/js/snake-a2.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 function weights({pose,next,blend}) {
     const result=[0,0,0,0];result[pose]+=1-blend;result[next]+=blend;return result;
 }
 function close(a,b,tolerance=1e-4){assert.ok(Math.abs(a-b)<tolerance,`${a} vs ${b}`);}
-function recordingContext(){
-    const draws=[],rotations=[],clips=[],stack=[];
-    const context=new Proxy({globalAlpha:1},{
-        get(target,key){
-            if(key==='save')return ()=>stack.push(target.globalAlpha);
-            if(key==='restore')return ()=>{target.globalAlpha=stack.pop();};
-            if(key==='drawImage')return (image,...args)=>{assert.ok(args.every(Number.isFinite));draws.push({image,alpha:target.globalAlpha,args});};
-            if(key==='rotate')return angle=>rotations.push(angle);
-            if(key==='clip')return rule=>clips.push(rule);
-            if(key==='createLinearGradient'||key==='createRadialGradient')return ()=>({addColorStop(){}});
-            return target[key]??(()=>{});
-        }
-    });
-    return {context,draws,rotations,clips};
-}
 
 test('bird and hawk blends remain continuous across every pose boundary',()=>{
     for(const wing of [.75,.5,.25,0]){
@@ -52,21 +38,28 @@ async function prepareActionTestImages(){
       if(path.includes('/parrot/animations/'))[this.naturalWidth,this.naturalHeight]=[768,512];
       if(path.includes('/hawk/fly/'))[this.naturalWidth,this.naturalHeight]=[1280,640];
       if(path.includes('/hawk/animations/'))[this.naturalWidth,this.naturalHeight]=[960,640];
+      if(path.includes('/snake/'))[this.naturalWidth,this.naturalHeight]=[1536,768];
+      this.width=this.naturalWidth;this.height=this.naturalHeight;
       queueMicrotask(()=>this.onload?.());
     }
     async decode(){}
   };
-  await preloadActionSheets();
+  await Promise.all([preloadActionSheets(),preloadSnakeA2()]);
 }
-test('impact starts at the exact flight anchor and settles without a full-body spin',async()=>{
+test('impact starts at the exact flight anchor and settles without a full-body spin',async t=>{
+    const {stage}=await createNodePixiStage(t);
     await prepareActionTestImages();
     assert.deepEqual(impactPose(0),{angle:-0,x:-0,y:0});
     assert.ok(Math.abs(impactPose(.001).angle)<.00001);
     assert.ok(Math.abs(impactPose(1).angle)<Math.PI/2);
     assert.deepEqual(impactPose(1,true),impactPose(0));
-    for(let i=0;i<4;i++)images.set('chaua-atlas',{naturalWidth:1536,naturalHeight:1536});
-    const a=recordingContext();drawBird(a.context,{x:10,y:20,defeated:true,impactProgress:0,angle:.1});
-    assert.equal(a.rotations[0],.1);
+    images.set('chaua-atlas',{width:1536,height:1536,naturalWidth:1536,naturalHeight:1536});
+    stage.drawBirdLayer(
+     {x:10,y:20,defeated:true,impactProgress:0,angle:.1},
+     stage.birdPair,stage.birdHolder,stage.birdBlinkHolder,stage.birdBlinkEye,stage.birdBlinkMask,
+     stage.birdFxGfx,stage.birdReactionSp1,stage.birdReactionSp2,stage.birdReactionNote,0,false
+    );
+    assert.equal(stage.birdHolder.rotation,.1);
 });
 
 test('world-indexed terrain keeps the same leaves through wrap and covers ultrawide views',()=>{
@@ -90,25 +83,43 @@ test('flight interpolation includes terrain, wings and animals without mutating 
     g.state='playing';g.end(false,'impact',true);g.tick(STEP);assert.ok(g.sceneTime>time);
 });
 
-test('snake retreat never changes or fades the supporting procedural trunk',()=>{
-    const r=Object.create(Renderer.prototype),kinds=[];
-    r.c=recordingContext().context;r.trunk=(kind)=>kinds.push(kind);r.wood=()=>{};r.snake=()=>{};
-    for(const retreatTime of [0,.5,1.5])r.obstacle({id:1,x:450,top:180,bottom:440,variant:'plain',snake:{retreat:true,retreatTime}},{elapsed:4},false);
-    assert.equal(kinds.length,6);assert.deepEqual(kinds.slice(0,2),kinds.slice(2,4));assert.deepEqual(kinds.slice(0,2),kinds.slice(4,6));
-});
-
-test('reduced motion fixes the hawk pose and removes all tumble rotation',async()=>{
+test('snake retreat never changes or fades the supporting procedural trunk',async t=>{
+    const {stage}=await createNodePixiStage(t);
     await prepareActionTestImages();
-    const r=Object.create(Renderer.prototype);images.set('hawk-atlas',{naturalWidth:1536,naturalHeight:1536});
-    const capture=recordingContext();r.c=capture.context;
-    r.hawk({x:400,y:320,retreat:true,dazed:true,tumbleAngle:9},0,true);
-    assert.deepEqual(capture.rotations,[0]);
+    const atlas={width:1024,height:1024,naturalWidth:1024,naturalHeight:1024};
+    images.set('trees-lower',atlas);images.set('trees-upper',atlas);
+    const results=[];
+    for(const retreatTime of [0,.5,1.5]){
+        const pair=stage.treePairPool.acquire();
+        stage.drawObstacle(
+         pair,{id:1,x:450,top:180,bottom:440,variant:'plain',snake:{retreat:true,retreatTime}},
+         {elapsed:4,sceneTime:4,mode:'aventura',seed:104,tutorial:false},
+         false,{top:0,bottom:640,winter:0,wind:0,rain:0},false,undefined,stage.animalWeather
+        );
+        results.push([pair.lower.bark.alpha,pair.lower.cap.alpha,pair.lower.cap.visible,pair.upper.cap.visible]);
+    }
+    assert.deepEqual(results[0],[1,1,true,true]);
+    assert.deepEqual(results[1],results[0]);
+    assert.deepEqual(results[2],results[0]);
 });
 
-test('legacy hollow art no longer cuts a rectangular hole through the tree',()=>{
-    const capture=recordingContext(),r=Object.create(Renderer.prototype);r.c=capture.context;r.trunk=()=>{};r.wood=()=>{};
-    r.obstacle({id:3,x:400,top:200,bottom:440,variant:'hollow'},{elapsed:1},false);
-    assert.equal(capture.clips.length,0);
+test('reduced motion fixes the hawk pose and removes all tumble rotation',async t=>{
+    const {stage}=await createNodePixiStage(t);
+    await prepareActionTestImages();
+    images.set('hawk-atlas',{width:1536,height:1536,naturalWidth:1536,naturalHeight:1536});
+    const slot=stage.hawkPool.acquire()._slot;
+    stage.drawHawk(slot,{x:400,y:320,retreat:true,dazed:true,tumbleAngle:9},0,true,0,0,false,0,stage.animalWeather);
+    assert.equal(slot.holder.rotation,0);
+});
+
+test('legacy hollow art uses variant cap without rectangular clip cutouts',async t=>{
+    const {stage}=await createNodePixiStage(t);
+    images.set('tree-variants',{width:512,height:512,naturalWidth:512,naturalHeight:512});
+    const side=stage.treePairPool.acquire().lower;
+    stage.renderVariantSide(side,undefined,{x:400,y:200,upper:false,kind:'hollow'});
+    assert.equal(side.cap.visible,true);
+    assert.equal(side.snowRevealGroup.visible,false);
+    assert.equal(side.shardsGroup.visible,false);
 });
 
 test('pepper, feather and their combination apply consistently to fruit, route and quiz',()=>{

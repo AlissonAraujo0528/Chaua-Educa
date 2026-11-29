@@ -4,9 +4,12 @@ import {Game,MEDAL_SCORE,FLIGHT} from '../Chaua-Educa-main/js/engine.mjs';
 import {JOURNEY_LENGTH} from '../Chaua-Educa-main/js/journey.mjs';
 import {climateJourneyProgress,climateReferenceSeconds} from '../Chaua-Educa-main/js/climate-progress.mjs';
 import {SEASON_IDS,CLIMATE_TRANSITIONS,seasonAtProgress,seasonWeights} from '../Chaua-Educa-main/js/climate-timeline.mjs';
-import {journeySeason,SeasonalBackdrop} from '../Chaua-Educa-main/js/seasons.mjs';
+import {journeySeason} from '../Chaua-Educa-main/js/seasons.mjs';
 import {journeyRain,journeyStorm,journeyFog,journeyWind,getWeatherMode,setWeatherMode} from '../Chaua-Educa-main/js/weather.mjs';
 import {winterAmount,summerSunAmount} from '../Chaua-Educa-main/js/living-motion.mjs';
+import {SeasonalAtlasLayer,PixiTextureBank} from '../Chaua-Educa-main/js/pixi-layers.mjs';
+import {Container} from '../Chaua-Educa-main/js/vendor/pixi/pixi-8.6.6.mjs';
+import {createMockGpu} from './helpers/pixi-node.mjs';
 
 const sample=(progress,mode='aventura',seed=104,extra={})=>({
  elapsed:climateReferenceSeconds(mode,seed)*progress,
@@ -110,20 +113,19 @@ test('the real game retains victory, score sources, distance cap, stage geometry
  assert.equal(journeySeason({...game,elapsed:climateReferenceSeconds('aventura',104)*.85}).to,3);
 });
 
-test('season backdrop prewarms the upcoming authored atlas frame under the new clock',t=>{
- const old=globalThis.OffscreenCanvas;t.after(()=>{globalThis.OffscreenCanvas=old;});
- const c=new Proxy({},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
- globalThis.OffscreenCanvas=class{
-  constructor(w,h){this.width=w;this.height=h}
-  getContext(){return c}
- };
+test('SeasonalAtlasLayer pre-allocates all four seasonal views and switches cleanly under the new clock',t=>{
  const oldMode=getWeatherMode();t.after(()=>setWeatherMode(oldMode));setWeatherMode('auto');
- const cache=new SeasonalBackdrop(),atlas={naturalWidth:1672,naturalHeight:941};
+ const parent=new Container(),textures=new PixiTextureBank(createMockGpu()),layer=new SeasonalAtlasLayer(parent,textures);
+ const atlas={naturalWidth:1672,naturalHeight:941,width:1672,height:941};
  const before=sample(.193);
- for(let i=0;i<10;i++)cache.prepare(atlas,1366,638,1,{...before,elapsed:before.elapsed+i*.1});
- assert.ok(cache.frames.has(1),'summer should prewarm before spring-to-summer transition');
- assert.ok(cache.frames.size<=2,'no third simultaneous backdrop');
+ layer.draw(atlas,journeySeason(before),0,0,1366,638);
+ assert.equal(layer.frames.length,4,'all four seasonal quadrants share one source');
+ assert.equal(layer.layers[0].texture,layer.frames[0]);
  const later=sample(.23);
- cache.prepare(atlas,1366,638,1,later);
- assert.ok(cache.frames.has(1),'prewarmed summer must be ready at transition');
+ const state=journeySeason(later);
+ layer.draw(atlas,state,0,0,1366,638);
+ assert.equal(layer.layers[0].texture,layer.frames[state.from]);
+ assert.equal(layer.layers[1].visible,state.mix>.002&&state.mix<.998);
+ assert.equal(layer.layers.length,2,'only two active backdrop sprites exist');
+ textures.destroy();
 });

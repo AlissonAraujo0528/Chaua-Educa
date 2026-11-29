@@ -36,7 +36,7 @@ export class WinterStageStream {
 
  publish(stage,image,context){
   const started=this.now();
-  context.prepareImage?.(image);
+  context?.prepareImage?.(image);
   this.maxUploadMs=Math.max(this.maxUploadMs,this.now()-started);
   this.cache.set(winterStageKey(stage),image);
   this.resident.add(stage);
@@ -61,7 +61,7 @@ export class WinterStageStream {
   for(const existing of this.resident){
    if(keep.has(existing))continue;
    const key=winterStageKey(existing),image=this.cache.get(key);
-   context.releaseImage?.(image);
+   context?.releaseImage?.(image);
    image?.close?.();
    this.cache.delete(key);
    this.resident.delete(existing);

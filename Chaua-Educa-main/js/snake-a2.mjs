@@ -32,6 +32,7 @@ export const SNAKE_SHEET_KEYS=Object.freeze(Object.keys(SNAKE_SHEET_DEFS));
 export const snakeA2ArtScale=pose=>SNAKE_ATTACK_ART[pose?.key]?.scale??1;
 export function snakePlacement(wood){return {x:wood.x+29,y:wood.bottom+20,factor:.52,facing:1};}
 const images=new Map();
+export const snakeA2Images=images;
 // Generated offline from the official A2 artwork: deterministic physics at 120 Hz
 // without browser image readbacks. All collision shapes use the same frames.
 const MASK_CELL=12, MASK_SIDE=SNAKE_A2_GRID.cell/MASK_CELL;

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { existsSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { installWebglHarness } = require('./helpers/pixi-webgl.cjs');
 const baseURL = process.env.GAME_URL || 'http://127.0.0.1:5501/';
 const failures = [];
 async function inspect(page) {
@@ -28,23 +29,30 @@ async function begin(page, name = 'Guardião da mata') {
     const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
     try {
         const context = await browser.newContext({ viewport: { width:1440, height:960 } });
-        const page = await context.newPage(); await inspect(page);
+        const page = await context.newPage(); await installWebglHarness(page); await inspect(page);
         await page.locator('#start-training:not([disabled])').waitFor({timeout:25000});
         // Test actual authored art in BOTH flight and perched states; no fake
         // sheet and no query-param bypass to an obsolete implementation.
         assert.deepEqual(await page.evaluate(async()=>{
-            const {drawBird}=await import('/js/render.mjs');
-            const {hasActionSheet}=await import('/js/action-sheets.mjs');
+            const {loadAssets}=await import('/js/assets.mjs');
+            const {hasActionSheet,preloadActionSheets}=await import('/js/action-sheets.mjs');
+            await Promise.all([loadAssets(),preloadActionSheets()]);
             const canvas=document.createElement('canvas');canvas.width=300;canvas.height=300;
-            const context=canvas.getContext('2d',{willReadFrequently:true});
-            const check=perched=>{
-                context.clearRect(0,0,300,300);
-                drawBird(context,{x:150,y:150,wing:.8,perched,time:1});
-                const data=context.getImageData(0,0,300,300).data;
-                let filled=0;for(let i=3;i<data.length;i+=4)if(data[i]>0)filled++;
-                return filled>100;
-            };
-            return [hasActionSheet('parrot-flight'),check(false),check(true)];
+            const {stage,extractRGBA,dispose}=await window.createTestWebglRenderer(canvas,{width:300,height:300,background:false});
+            try{
+                const check=perched=>{
+                    stage.beginFrame(300,300,1);
+                    stage.worldActorsContainer.visible=true;
+                    stage.worldActorsInner.position.set(0,0);
+                    stage.worldActorsInner.scale.set(1,1);
+                    stage.drawBirdLayer({x:150,y:150,wing:.8,perched,time:1},stage.birdPair,stage.birdHolder,stage.birdBlinkHolder,stage.birdBlinkEye,stage.birdBlinkMask,stage.birdFxGfx,stage.birdReactionSp1,stage.birdReactionSp2,stage.birdReactionNote,0,false);
+                    stage.finishFrame();
+                    const data=extractRGBA(300,300);
+                    let filled=0;for(let i=3;i<data.length;i+=4)if(data[i]>0)filled++;
+                    return filled>100;
+                };
+                return [hasActionSheet('parrot-flight'),check(false),check(true)];
+            }finally{dispose();}
         }),[true,true,true]);
         for (const viewport of [{width:1366,height:638},{width:1280,height:600},{width:1024,height:600},{width:768,height:600}]) {
             await page.setViewportSize(viewport);

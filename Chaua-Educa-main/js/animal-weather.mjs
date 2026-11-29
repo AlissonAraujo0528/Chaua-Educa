@@ -21,28 +21,21 @@ export function animalContactPoints({sheet,frame=0,rect,mirror=false}, out=null)
 export function drawAnimalSurface(c,points,{snow=0,wet=0,snowfall=0,time=0,reduced=false,low=false,load=1}={}){
  const cover=clamp(snow)*clamp(load),water=clamp(wet),count=low?Math.min(2,points.length):points.length;
  if(cover<=.015&&water<=.015&&(reduced||snowfall<=.1))return;
- c.save();c.lineCap='round';
+ if(c?.isPixiSink!==true||typeof c.emitSurfaceSnow!=='function'||typeof c.emitWater!=='function')return;
  for(let i=0;i<count;i++){
   const [x,y]=points[i];
-  if(cover>.015){
-   c.globalAlpha=cover*.55;c.strokeStyle='#e8f4f8';c.lineWidth=.65+cover*.8;
-   c.beginPath();c.moveTo(x-1.2-cover,y);c.quadraticCurveTo(x,y-.7,x+1.2+cover,y);c.stroke();
-  }
+  if(cover>.015)c.emitSurfaceSnow('cap',x,y,cover,cover*.55);
   if(!reduced&&snowfall>.1&&i<(low?1:2)){
    const hit=((time*1.2+i*.43)%1+1)%1;
-   if(hit<.30){
-    c.globalAlpha=clamp(snowfall)*(1-hit/.30)*.62;c.fillStyle='#eef9fc';
-    c.beginPath();c.arc(x,y-Math.max(0,.1-hit)*24,.7,0,Math.PI*2);c.fill();
-   }
+   if(hit<.30)c.emitSurfaceSnow('flake',x,y-Math.max(0,.1-hit)*24,.7,clamp(snowfall)*(1-hit/.30)*.62);
   }
   if(water>.015){
-   c.globalAlpha=water*.48;
-   // Existing atlas: formation on the surface, then impact/splash decay.
+   const wa=water*.48;
    const phase=reduced?.35:((time*1.8+i*.37)%1+1)%1;
-   drawWater(c,reduced?2:phase<.72?Math.min(4,Math.floor(phase/.72*5)):8+Math.min(3,Math.floor((phase-.72)/.28*4)),x,y+1,4.5);
+   const frame=reduced?2:phase<.72?Math.min(4,Math.floor(phase/.72*5)):8+Math.min(3,Math.floor((phase-.72)/.28*4));
+   drawWater(c,frame,x,y+1,4.5,wa);
   }
  }
- c.restore();
 }
 function isFiniteMatrix(m){return !!(m&&Number.isFinite(m.a)&&Number.isFinite(m.b)&&Number.isFinite(m.c)&&Number.isFinite(m.d)&&Number.isFinite(m.e)&&Number.isFinite(m.f));}
 function inverse(m, out=null){
@@ -131,14 +124,12 @@ export class AnimalWeather {
  }
  draw(c){
   if(!this.enabled)return;
-  if(this.particles.length){
-   c.save();
+  if(this.particles.length&&c?.isPixiSink===true&&typeof c.emitSnowFlake==='function'&&typeof c.emitWater==='function'){
    for(const p of this.particles){
-    c.globalAlpha=(1-p.age/p.life)*.66;
-    if(p.snow){c.fillStyle='#eaf7fb';c.beginPath();c.arc(p.x,p.y,1.05,0,Math.PI*2);c.fill();}
-    else drawWater(c,6+(p.age>p.life*.5?1:0),p.x,p.y,4.5);
+    const alpha=(1-p.age/p.life)*.66;
+    if(p.snow)c.emitSnowFlake(2,p.x,p.y,2.1*1.6,alpha,'actor');
+    else drawWater(c,6+(p.age>p.life*.5?1:0),p.x,p.y,4.5,alpha);
    }
-   c.restore();
   }
   this.enabled=false;
  }

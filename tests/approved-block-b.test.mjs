@@ -1,10 +1,10 @@
-import {canvasSpy,installCanvasMock} from './helpers/canvas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {drawLivingTrunk,drawTreeVariant} from '../Chaua-Educa-main/js/tree-art.mjs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
 import {RUNTIME_ART} from '../Chaua-Educa-main/js/runtime-art-data.mjs';
+import {winterCapFrame,winterCapKey,winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 const root=new URL('../Chaua-Educa-main/assets/',import.meta.url);
 
 test('winter assets and six shedding frames remain available in runtime',()=>{
@@ -18,16 +18,23 @@ test('winter assets and six shedding frames remain available in runtime',()=>{
  for(let i=0;i<6;i++)assert.ok(Object.keys(RUNTIME_ART.fx.frames).some(k=>k.startsWith(`snow-${i}-`)));
  for(const page of RUNTIME_ART.fx.pages)assert.ok(existsSync(new URL(page.path.replace('../assets/',''),root)));
 });
-test('winter lower cap starts before old y20 clip; upper tips extend but physics is untouched',t=>{
- installCanvasMock(t);
- const {c,draws:calls}=canvasSpy();
- const base={naturalWidth:1024,naturalHeight:1024};
- const old=new Map(images);images.set('trees-lower',base);images.set('trees-upper',base);
+test('winter lower cap starts before old y20 clip; upper tips extend cleanly in Pixi',async t=>{
+ const {stage}=await createNodePixiStage(t);
+ const base={width:1024,height:1024,naturalWidth:1024,naturalHeight:1024};
+ const cap={width:1024,height:1024,naturalWidth:1024,naturalHeight:1024};
+ const old=new Map(images);
+ images.set('trees-lower',base);images.set('trees-upper',base);
+ for(let s=1;s<=15;s++)images.set(winterStageKey(s),cap);
+ images.set(winterCapKey(winterCapFrame('lower',8,0)[0]),cap);
+ images.set(winterCapKey(winterCapFrame('upper',8,0)[0]),cap);
  try{
-  drawLivingTrunk(c,{x:500,y:250,width:160,snow:.5,upper:false,variant:0});
-  assert.ok(calls.some(v=>v.length===9&&v[2]===0),'lower cap must include top pixels');
-  calls.length=0;
-  drawLivingTrunk(c,{x:500,y:250,width:160,snow:.5,upper:true,variant:0});
-  assert.ok(calls.some(v=>v.length===9),'upper trunk must remain drawable');
+  const pair=stage.treePairPool.acquire();
+  stage.renderLivingSide(pair.lower,undefined,{x:500,y:250,width:160,snow:.5,upper:false,variant:0});
+  assert.equal(pair.lower.cap.visible,true);
+  assert.equal(pair.lower.cap.texture.source,stage.textures.entry(cap).source,'lower cap must draw precomposed winter cap');
+  assert.ok(pair.lower.cap.y<250,'lower cap starts above obstacle edge');
+  stage.renderLivingSide(pair.upper,undefined,{x:500,y:250,width:160,snow:.5,upper:true,variant:0});
+  assert.equal(pair.upper.cap.visible,true);
+  assert.equal(pair.upper.cap.texture.source,stage.textures.entry(cap).source,'upper trunk winter cap must remain visible');
  }finally{images.clear();for(const [k,v] of old)images.set(k,v);}
 });

@@ -1,44 +1,48 @@
 // Browser regression for the ONLY production snake implementation: official A2.
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
+const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   const page=await browser.newPage({viewport:{width:960,height:640}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await installWebglHarness(page);
   await page.route(/\/js\/script\.js(?:\?.*)?$/,r=>r.fulfill({contentType:'text/javascript',body:''}));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
   const checks=await page.evaluate(async()=>{
-   const {Renderer}=await import('/js/render.mjs');
    const {advanceSnake}=await import('/js/animals.mjs');
    const {isSnakeA2Ready,snakeA2Pose,snakeA2HeadRect,snakeA2CollisionRects}=await import('/js/snake-a2.mjs');
    const canvas=document.createElement('canvas');
    canvas.width=960;canvas.height=640;
    canvas.style.cssText='position:fixed;inset:0;width:960px;height:640px';
    document.body.replaceChildren(canvas);
-   const r=new Renderer(canvas);
-   await r.ready;
+   const {stage,extractRGBA}=await window.createTestWebglRenderer(canvas,{width:960,height:640,background:false});
    if(!isSnakeA2Ready())throw Error('Official A2 art failed to load');
-   const ctx=r.c, original=ctx.drawImage.bind(ctx);
    let draws=0,legacy=0,wrongImage=0,nonA2Frames=0,opaque=0;
-   ctx.drawImage=function(img,...args){
-    draws++;
-    const src=img.src||'';
-    if(/\/assets\/v[678]\/(?:snake|snake-wrap)/.test(src))legacy++;
-    if(!/\/public\/snake\/(?:base|attack|reactions)\//.test(src))wrongImage++;
-    if(args.length!==8||args[2]!==384||args[3]!==384)nonA2Frames++;
-    return original(img,...args);
+   const inspectDrawn=()=>{
+    const frameDraws=stage.snakePool.count;
+    draws+=frameDraws;
+    for(let i=0;i<frameDraws;i++){
+     const sp=stage.snakePool.items[i];
+     const src=sp.texture?.source?.resource?.src||'';
+     if(/\/assets\/v[678]\/(?:snake|snake-wrap)/.test(src))legacy++;
+     if(!/\/public\/snake\/(?:base|attack|reactions)\//.test(src))wrongImage++;
+     if(sp.texture?.frame?.width!==384||sp.texture?.frame?.height!==384)nonA2Frames++;
+    }
+    return frameDraws;
    };
    const wood={id:11,kind:'wood',x:400,top:130,bottom:460,variant:'plain',snake:{age:0}};
    const phases=new Set(),sheets=new Set();let maxDraws=0,frames=0,validHeads=0;
    for(let i=0;i<410;i++){
     advanceSnake(wood,1/120,300);
-    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,960,640);
-    const before=draws;
-    r.snake(wood,false,0,0,i/120,false);
-    const frameDraws=draws-before;maxDraws=Math.max(maxDraws,frameDraws);
+    stage.beginFrame(960,640,1);
+    stage.worldTreesContainer.visible=true;stage.worldTreesInner.position.set(0,0);stage.worldTreesInner.scale.set(1,1);
+    stage.drawSnake(stage.snakePool.acquire(),wood,false,0,i/120,false,0,stage.animalWeather);
+    stage.finishFrame();
+    const frameDraws=inspectDrawn();
+    maxDraws=Math.max(maxDraws,frameDraws);
     const pose=snakeA2Pose(wood.snake,false);
     phases.add(pose.state);sheets.add(pose.key);
     const rects=snakeA2CollisionRects(wood,false),head=snakeA2HeadRect(wood,false);
@@ -46,20 +50,21 @@ const fs=require('node:fs'),path=require('node:path');
      throw Error('A2 collision/head shape vanished during flight: '+pose.state);
     validHeads++;
     if(i%32===0){
-     // Inspect the full raster: the A2 animation and mirror can move outside a fixed crop.
-     // This still fails when the canvas is completely transparent.
-     const p=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height).data;
+     const p=extractRGBA(960,640);
      if(p.some((v,j)=>j%4===3&&v>0))opaque++;
     }
     frames++;
    }
    // Shield stun uses the original authored A2 reaction sheet, not legacy art.
    wood.snake={phase:'retreat',retreat:true,dazed:true,retreatTime:1.2,age:5};
-   ctx.clearRect(0,0,960,640);
-   const before=draws;r.snake(wood,false,0,0,5,false);
+   stage.beginFrame(960,640,1);
+   stage.worldTreesContainer.visible=true;stage.worldTreesInner.position.set(0,0);stage.worldTreesInner.scale.set(1,1);
+   stage.drawSnake(stage.snakePool.acquire(),wood,false,0,5,false,0,stage.animalWeather);
+   stage.finishFrame();
+   const stunDraws=inspectDrawn();
    const stun=snakeA2Pose(wood.snake);
    return {frames,draws,legacy,wrongImage,nonA2Frames,maxDraws,validHeads,opaque,
-    phases:[...phases],sheets:[...sheets],stun,stunDraws:draws-before};
+    phases:[...phases],sheets:[...sheets],stun,stunDraws};
   });
   assert.equal(checks.frames,410);
   assert.equal(checks.draws,411,'A snake must be drawn once per frame; no duplicate head or body');
@@ -79,6 +84,6 @@ const fs=require('node:fs'),path=require('node:path');
    const dest=path.resolve(process.env.CAPTURE_DEMO);fs.mkdirSync(path.dirname(dest),{recursive:true});
    await page.screenshot({path:dest.replace(/\.webm$/i,'.png')});
   }
-  console.log('PASS A2 continuity: one official sprite per frame, no historic fallback, all phases and collision shapes');
+  console.log('PASS A2 continuity: one official WebGL sprite per frame, no historic fallback, all phases and collision shapes');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

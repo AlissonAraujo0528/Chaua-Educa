@@ -68,8 +68,8 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
   return a;
  };
  const switchA=makeNavLink('chaua-perf-switch-a','Teste A',
-  buildPerfTestUrl(location.href,{ab:'precomposed-snow',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
-  PERF_AB_VARIANT==='precomposed-snow','Rodar Teste A (Padrão · Inverno + Replay)');
+  buildPerfTestUrl(location.href,{ab:'pixi-webgl-winter',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
+  PERF_AB_VARIANT==='pixi-webgl-winter','Rodar Teste A (Padrão · Inverno + Replay)');
  const switchB=makeNavLink('chaua-perf-switch-b','Teste B',
   buildPerfTestUrl(location.href,{ab:'winter-caps-compact-stages',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
   PERF_AB_VARIANT==='winter-caps-compact-stages','Rodar Teste B (Faixas compactas · Inverno + Replay)');
@@ -221,7 +221,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
     switches:stageCacheSwitches,
     prefetchEvents:stagePrefetchEvents
    },
-   experiments:{perfAB:PERF_AB_VARIANT,flightBackend:renderer.flightBackend??'canvas2d',
+   experiments:{perfAB:PERF_AB_VARIANT,flightBackend:renderer.flightBackend??'pixi-webgl',
     backendError:renderer.flightBackendError??null,
     winterCapRepresentations:PRECOMPOSED_SNOW_COMPACT_STAGES
      ?(WINTER_CAP_ART.stagePages||[]).filter(Boolean).map(page=>{
@@ -239,7 +239,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
     winterLoadingMode:renderer.winterStageStream?'streamed':'eager',
     winterLoading:renderer.winterStageStream?.report()??null,
     assetStartupMs:renderer.assetStartupMs??null,
-    sceneGraph:renderer.c.sceneGraphReport?.()??null,
+    sceneGraph:renderer.sceneGraphReport?.()??renderer.c?.sceneGraphReport?.()??null,
     seasonalSliceRows:renderer.seasonalBackdropMode==='cached-strips'?renderer.seasonalBackdrop?.sliceRows??null:null,
     seasonalBudgetMs:renderer.seasonalBackdropMode==='cached-strips'?renderer.seasonalBackdrop?.budgetMs??null:null,
     ignoredLongLightWorkGaps:quality.ignoredSchedulingGaps??0},

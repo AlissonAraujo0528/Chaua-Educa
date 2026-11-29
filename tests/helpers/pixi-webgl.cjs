@@ -1,0 +1,74 @@
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+
+function resolveChromiumPath() {
+ if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+ const winChrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+ if (process.platform === 'win32' && fs.existsSync(winChrome)) return winChrome;
+ return undefined;
+}
+
+function launchChromium(options = {}) {
+ const { args = [], executablePath, ...rest } = options;
+ return chromium.launch({
+  executablePath: executablePath ?? resolveChromiumPath(),
+  args: ['--no-sandbox', ...args],
+  ...rest
+ });
+}
+
+async function installWebglHarness(page) {
+ await page.addInitScript(() => {
+  window.createTestWebglRenderer = async (canvas, { width, height, background = true, quality = 'high' } = {}) => {
+   const [{ createPixiRenderer }, { Renderer }, { RenderTexture, unpremultiplyAlpha }] = await Promise.all([
+    import('/js/pixi-renderer.mjs'),
+    import('/js/render.mjs'),
+    import('/js/vendor/pixi/pixi-8.6.6.mjs')
+   ]);
+   if (width) canvas.width = width;
+   if (height) canvas.height = height;
+   if (!canvas.width) canvas.width = canvas.clientWidth || innerWidth || 960;
+   if (!canvas.height) canvas.height = canvas.clientHeight || innerHeight || 640;
+   const pixi = await createPixiRenderer(canvas, { background, quality });
+   const renderer = new Renderer(canvas, null);
+   renderer.pixiScene = pixi;
+   await renderer.ready;
+   pixi.warmup();
+   let readbackTex = null;
+   const extractRGBA = (w = canvas.width, h = canvas.height) => {
+    if (!readbackTex || readbackTex.width !== w || readbackTex.height !== h) {
+     readbackTex?.destroy(true);
+     readbackTex = RenderTexture.create({ width: w, height: h, resolution: 1, antialias: false });
+    }
+    pixi.gpu.render({
+     container: pixi.stage.root,
+     target: readbackTex,
+     clear: true,
+     clearColor: background ? [0, 0, 0, 1] : [0, 0, 0, 0]
+    });
+    const { pixels } = pixi.gpu.extract.pixels(readbackTex);
+    unpremultiplyAlpha(pixels);
+    return pixels;
+   };
+   const hashRGBA = async () => {
+    const data = extractRGBA();
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('');
+   };
+   const fnvHashRGBA = () => {
+    const d = extractRGBA();
+    let h = 2166136261;
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0;
+    return h;
+   };
+   const dispose = () => {
+    readbackTex?.destroy(true);
+    readbackTex = null;
+    pixi.dispose();
+   };
+   return { renderer, pixi, stage: pixi.stage, gpu: pixi.gpu, extractRGBA, hashRGBA, fnvHashRGBA, dispose };
+  };
+ });
+}
+
+module.exports = { resolveChromiumPath, launchChromium, installWebglHarness };

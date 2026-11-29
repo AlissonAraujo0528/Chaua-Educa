@@ -1,11 +1,10 @@
-import {winterCapFrame,winterCapKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
-import {canvasSpy,installCanvasMock} from './helpers/canvas.mjs';
+import {winterCapFrame,winterCapKey,winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,STEP} from '../Chaua-Educa-main/js/engine.mjs';
 import {ASSET_PATHS,images} from '../Chaua-Educa-main/js/assets.mjs';
-import {drawTreeVariant} from '../Chaua-Educa-main/js/tree-art.mjs';
 import {hawkAction} from '../Chaua-Educa-main/js/action-states.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 test('240Hz visual interpolation moves particles and score popups without touching simulation',()=>{
  const game=new Game({seed:104});
@@ -54,18 +53,23 @@ test('unused winter textures stay out of boot while overlay-04 and shedding rema
  assert.ok(ASSET_PATHS['runtime-fx-0'],'packed shedding remains required');
 });
 
-test('snow in variant trunks is painted on lower exposed cap once, not tiled along bark or inverted onto ceiling',t=>{
- installCanvasMock(t);
+test('snow in variant trunks is painted on lower exposed cap once, not tiled along bark or inverted onto ceiling',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const previous=new Map(images);
  t.after(()=>{images.clear();for(const [k,v] of previous)images.set(k,v)});
- const base={id:'base'},snow={id:'snow'};
- images.set('tree-variants',base);images.set(winterCapKey(winterCapFrame('special',15,0)[0]),snow);
- const {c:ctx,draws}=canvasSpy();
- drawTreeVariant(ctx,400,190,false,'rot',undefined,1,0,0);
- const lower=draws.filter(args=>args[0]===snow);
- assert.equal(lower.length,1,'do not repeat snow bark strip over the entire trunk');
- draws.length=0;
- drawTreeVariant(ctx,400,190,true,'rot',undefined,1,0,0);
- const upper=draws.filter(args=>args[0]===snow);
- assert.equal(upper.length,0,'rotated cut-face snow would stick to the underside of hanging trees');
+ const base={width:512,height:512,naturalWidth:512,naturalHeight:512};
+ const snow={width:512,height:512,naturalWidth:512,naturalHeight:512};
+ images.set('tree-variants',base);
+ images.set(winterCapKey(winterCapFrame('special',15,0)[0]),snow);
+ images.set(winterStageKey(15),snow);
+ const pair=stage.treePairPool.acquire();
+ stage.renderVariantSide(pair.lower,undefined,{x:400,y:190,upper:false,kind:'rot',snow:1});
+ assert.equal(pair.lower.cap.visible,true,'lower variant trunk must show snow cap once');
+ assert.equal(pair.lower.cap.texture.source,stage.textures.entry(snow).source);
+ assert.equal(pair.lower.bark.visible,true,'lower bark tiling stays separate');
+ assert.equal(pair.lower.bark.texture.height,192,'bark tiles use mirrored base tree tile instead of snow strip');
+ assert.notEqual(pair.lower.bark.texture.source,stage.textures.entry(snow).source,'do not repeat snow bark strip over the entire trunk');
+ stage.renderVariantSide(pair.upper,undefined,{x:400,y:190,upper:true,kind:'rot',snow:1});
+ assert.equal(pair.upper.cap.visible,true);
+ assert.equal(pair.upper.cap.texture.source,stage.textures.entry(base).source,'rotated cut-face snow would stick to the underside of hanging trees');
 });

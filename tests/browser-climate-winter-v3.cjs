@@ -1,14 +1,15 @@
-const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
+const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const out='test-results/climate-winter-v3';
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   for(const [w,h] of [[1366,638],[390,844]]){
    const page=await browser.newPage({viewport:{width:w,height:h},deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await installWebglHarness(page);
    await page.route(/\/js\/script\.js(?:\?.*)?$/,r=>r.fulfill({contentType:'text/javascript',body:''}));
    // Static art probes jump between snow levels without a flight clock.
    const artUrl=new URL(process.env.GAME_URL||'http://127.0.0.1:5501/');
@@ -17,14 +18,15 @@ fs.mkdirSync(out,{recursive:true});
    artUrl.searchParams.set('perf-winter','eager');
    await page.goto(artUrl.toString(),{waitUntil:'networkidle'});
    await page.evaluate(async()=>{
-    const [{Renderer},{Game},{setWeatherMode}]=await Promise.all([
-     import('/js/render.mjs'),import('/js/engine.mjs'),import('/js/weather.mjs')
+    const [{Game},{setWeatherMode}]=await Promise.all([
+     import('/js/engine.mjs'),import('/js/weather.mjs')
     ]);
     setWeatherMode('auto');
     const canvas=document.createElement('canvas');
     canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh';
     document.body.replaceChildren(canvas);
-    window.renderer=new Renderer(canvas);await renderer.ready;
+    const {renderer}=await window.createTestWebglRenderer(canvas,{width:innerWidth,height:innerHeight,background:true});
+    window.renderer=renderer;
     window.game=new Game({seed:104});
     game.mode='aventura';game.state='playing';game.stage=3;
     game.stageAge=12;game.distance=28000;game.score=560;
@@ -36,38 +38,45 @@ fs.mkdirSync(out,{recursive:true});
      {kind:'fruit',id:14,x:560,y:320,variety:2}
     ];
    });
-   // Check actual raster opacity at several accumulation levels, independently
+   // Check actual WebGL raster opacity at several accumulation levels, independently
    // of the seasonal timing and the moving game camera.
    const coverCheck=await page.evaluate(async()=>{
-    const {drawLivingTrunk}=await import('/js/tree-art.mjs');
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
-    const c=canvas.getContext('2d',{willReadFrequently:true}),rows=[];
-    const render=(upper,snow)=>{
-     c.clearRect(0,0,512,512);
-     drawLivingTrunk(c,{x:256,y:upper?420:80,upper,width:180,length:600,variant:0,snow});
-     return c.getImageData(0,0,512,512).data;
-    };
-    for(const upper of [false,true]){
-     const base=render(upper,0),full=render(upper,1);
-     let last=0;
-     for(const snow of [.25,.5,.75,255/256]){
-      const pixels=render(upper,snow);let solid=0,ghost=0,total=0;
-      for(let i=0;i<full.length;i+=4){
-       if(full[i+3]<250||full[i]<150||full[i+1]<150||full[i+2]<150)continue;
-       const difference=(a,b)=>Math.max(...[0,1,2,3].map(k=>Math.abs(a[i+k]-b[i+k])));
-       if(difference(base,full)<60)continue;
-       total++;
-       // Tolerate WebP YUV420 chroma/Skia rasterization drift (< 48) across
-       // independently encoded winter-caps strips while still separating solid
-       // snow from translucent fades below the >= 60 base-to-full delta.
-       if(difference(pixels,full)<48)solid++;
-       else if(difference(pixels,base)>12)ghost++;
+    const {stage,extractRGBA,dispose}=await window.createTestWebglRenderer(canvas,{width:512,height:512,background:false});
+    const rows=[];
+    try{
+     const render=(upper,snow)=>{
+      stage.beginFrame(512,512,1);
+      stage.worldTreesContainer.visible=true;
+      stage.worldTreesInner.position.set(0,0);
+      stage.worldTreesInner.scale.set(1,1);
+      const p=stage.treePairPool.acquire();
+      stage.renderLivingSide(upper?p.upper:p.lower,undefined,{x:256,y:upper?420:80,upper,width:180,length:600,variant:0,snow});
+      stage.finishFrame();
+      return extractRGBA(512,512);
+     };
+     for(const upper of [false,true]){
+      const base=render(upper,0),full=render(upper,1);
+      let last=0;
+      for(const snow of [.25,.5,.75,255/256]){
+       const pixels=render(upper,snow);let solid=0,ghost=0,total=0;
+       for(let i=0;i<full.length;i+=4){
+        if(full[i+3]<250||full[i]<150||full[i+1]<150||full[i+2]<150)continue;
+        const difference=(a,b)=>Math.max(...[0,1,2,3].map(k=>Math.abs(a[i+k]-b[i+k])));
+        if(difference(base,full)<60)continue;
+        total++;
+        // Tolerate WebP YUV420 chroma/GPU filtering drift (< 48) across
+        // independently encoded winter-caps strips while still separating solid
+        // snow from translucent fades below the >= 60 base-to-full delta.
+        if(difference(pixels,full)<48)solid++;
+        else if(difference(pixels,base)>12)ghost++;
+       }
+       if(!total||solid<=0||solid<last)throw Error('Snow cover is absent or receding: '+JSON.stringify({upper,snow,solid,last,total}));
+       if(ghost>total*.08)throw Error('Snow still fades through translucent pixels: '+JSON.stringify({upper,snow,ghost,total}));
+       rows.push({upper,snow,solid,ghost,total});last=solid;
       }
-      if(!total||solid<=0||solid<last)throw Error('Snow cover is absent or receding: '+JSON.stringify({upper,snow,solid,last,total}));
-      if(ghost>total*.08)throw Error('Snow still fades through translucent pixels: '+JSON.stringify({upper,snow,ghost,total}));
-      rows.push({upper,snow,solid,ghost,total});last=solid;
      }
-    }
+    }finally{dispose();}
     return rows;
    });
    console.log('WINTER_SOLID_COVER '+JSON.stringify(coverCheck));
@@ -99,7 +108,7 @@ fs.mkdirSync(out,{recursive:true});
      renderer.game(game,reduced);
      return {rain:journeyRain(game),snow:winterAmount(game),cover:surfaceSnow(game),
       season:journeySeason(game),score:game.score,distance:game.distance,
-      cached:renderer.seasonalBackdrop?.frames.size||0,
+      cached:renderer.pixiScene?.stage?.seasonalLayer?.layers?.filter(s=>s.visible).length||0,
       width:renderer.w,height:renderer.h};
     },{progress,mode,reduced});
     assert.equal(details.score,560);assert.equal(details.distance,28000);

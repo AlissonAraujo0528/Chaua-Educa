@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),pw=require('playwright');
+const {resolveChromiumPath}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.BETA_BROWSER||'chromium',version=require('../package.json').version;
 (async()=>{
- const browser=await pw[name].launch({args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await pw[name].launch({executablePath:name==='chromium'?resolveChromiumPath():undefined,args:name==='chromium'?['--no-sandbox']:[]});
  try{
   const context=await browser.newContext({viewport:{width:393,height:727},hasTouch:true,isMobile:name!=='firefox',reducedMotion:'reduce',userAgent:'Mozilla/5.0 (Linux; Android 16; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Mobile Safari/537.36'}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

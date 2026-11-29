@@ -1,31 +1,39 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const playwright=require('playwright');
+const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const browserName=process.env.WEATHER_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[browserName].launch({executablePath:browserName==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:browserName==='chromium'?['--no-sandbox']:[]});
+ const browser=await playwright[browserName].launch({executablePath:browserName==='chromium'?resolveChromiumPath():undefined,args:browserName==='chromium'?['--no-sandbox']:[]});
  try{
   await fs.mkdir('test-results/attacks-weather',{recursive:true});
   for(const [width,height] of [[1366,768],[844,390],[390,844]]){
    const page=await browser.newPage({viewport:{width,height}}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
+   await installWebglHarness(page);
    await page.route(/\/js\/script\.js(?:\?.*)?$/,r=>r.fulfill({body:'',contentType:'text/javascript'}));
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
    const visibility=await page.evaluate(async()=>{
-    const [{Renderer},{Game},weather,{drawSnowfall}]=await Promise.all([import('/js/render.mjs'),import('/js/engine.mjs'),import('/js/weather.mjs'),import('/js/winter-vfx.mjs')]);
+    const [{Game},weather,{drawSnowfall},{Texture}]=await Promise.all([import('/js/engine.mjs'),import('/js/weather.mjs'),import('/js/winter-vfx.mjs'),import('/js/vendor/pixi/pixi-8.6.6.mjs')]);
     const canvas=document.createElement('canvas');canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh';document.body.replaceChildren(canvas);
-    window.renderer=new Renderer(canvas);await renderer.ready;window.game=new Game({seed:42});game.state='playing';game.y=290;game.stageAge=5;
-    // Pixel visibility on green AND pale winter backgrounds, in both budgets.
-    // No fullscreen atmospheric wash is included in these measurements.
-    const a=document.createElement('canvas');a.width=960;a.height=640;const c=a.getContext('2d',{willReadFrequently:true});
+    const {renderer}=await window.createTestWebglRenderer(canvas,{width:innerWidth,height:innerHeight,background:true});
+    window.renderer=renderer;window.game=new Game({seed:42});game.state='playing';game.y=290;game.stageAge=5;
+    const probeCanvas=document.createElement('canvas');
+    const probe=await window.createTestWebglRenderer(probeCanvas,{width:960,height:640,background:true});
+    const pStage=probe.stage;
     const result=[];
     for(const bg of ['#496b49','#d5e7ed'])for(const low of [false,true])for(const kind of ['rain','snow','wind']){
      const draw=(time,reduced=false)=>{
-      c.fillStyle=bg;c.fillRect(0,0,960,640);
-      if(kind==='rain')weather.drawForegroundRain(c,960,640,time,1,reduced,low,0,.7,340);
-      if(kind==='snow')drawSnowfall(c,960,640,time,1,reduced,low,.7,false);
-      if(kind==='wind')weather.drawWindGusts(c,960,640,time,.9,low,reduced);
-      return c.getImageData(0,0,960,640).data;
+      pStage.beginFrame(960,640,1);
+      pStage.skySprite.visible=true;pStage.skySprite.texture=Texture.WHITE;pStage.skySprite.tint=bg;
+      pStage.skySprite.position.set(0,0);pStage.skySprite.setSize(960,640);
+      if(!reduced){
+       if(kind==='rain')weather.drawForegroundRain(pStage.rainSink,960,640,time,1,reduced,low,0,.7,340);
+       if(kind==='snow')drawSnowfall(pStage.snowSink,960,640,time,1,reduced,low,.7,false);
+       if(kind==='wind')weather.drawWindGusts(pStage.rainSink,960,640,time,.9,low,reduced);
+      }
+      pStage.finishFrame();
+      return probe.extractRGBA(960,640);
      };
      const baseline=draw(0,true),pixels=draw(42),paused=draw(42),moving=draw(42.1);let visible=0,changed=0;
      for(let i=0;i<pixels.length;i+=4){
@@ -37,6 +45,7 @@ const browserName=process.env.WEATHER_BROWSER||'chromium';
      if(visible<100||changed<100)throw Error(`${kind}/${bg}/low=${low}: effect not legible (${visible}/${changed})`);
      result.push({bg,low,kind,visible,changed});
     }
+    probe.dispose();
     return result;
    });
    for(const [name,attackType,weatherMode,progress,low] of [

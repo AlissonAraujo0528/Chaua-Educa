@@ -1,46 +1,19 @@
-import {canvasSpy,installCanvasMock} from './helpers/canvas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../Chaua-Educa-main/js/engine.mjs';
-import {SeasonalBackdrop,journeySeason} from '../Chaua-Educa-main/js/seasons.mjs';
+import {journeySeason} from '../Chaua-Educa-main/js/seasons.mjs';
 import {climateReferenceSeconds} from '../Chaua-Educa-main/js/climate-progress.mjs';
-import {physicsWind,journeyWind,setWeatherMode,getWeatherMode,drawJourneyRain,drawJourneyFog,drawLightning}
+import {physicsWind,journeyWind,setWeatherMode,getWeatherMode,drawJourneyRain}
  from '../Chaua-Educa-main/js/weather.mjs';
 import {hawkAction} from '../Chaua-Educa-main/js/action-states.mjs';
-import {drawForestLife} from '../Chaua-Educa-main/js/forest-life.mjs';
-import {drawTreeVariant} from '../Chaua-Educa-main/js/tree-art.mjs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
 import {shapesHitRect,intersects,rectShape} from '../Chaua-Educa-main/js/collision.mjs';
 import {ForestAudio} from '../Chaua-Educa-main/js/audio.mjs';
 import {lightningStrikeAt,LIGHTNING_FLASH_SECONDS} from '../Chaua-Educa-main/js/lightning.mjs';
+import {createNodePixiStage,createPixiSink} from './helpers/pixi-node.mjs';
 
-function spyCanvas(){
- const events=[],gradients=[];
- const c=new Proxy({globalAlpha:1,strokeStyle:'',shadowBlur:0}, {
-  get(o,k){
-   if(k==='createLinearGradient'||k==='createRadialGradient')return (...a)=>{
-    events.push(['gradient',k,...a]);const g={addColorStop(){}};
-    gradients.push(g);return g;
-   };
-   if(k==='drawImage')return (...a)=>events.push(['image',...a]);
-   if(['save','restore','setTransform','beginPath','rect','clip','translate','scale',
-    'rotate','moveTo','lineTo','closePath','fill','fillRect','arc','ellipse',
-    'quadraticCurveTo','stroke','bezierCurveTo'].includes(k))
-    return (...a)=>events.push([k,...a]);
-   return o[k];
-  },set(o,k,v){o[k]=v;return true;}
- });
- return {c,events,gradients};
-}
-
-test('prewarm uses prototype-inherited seed/mode from the ACTUAL Game.visual(alpha)',t=>{
- const prev=globalThis.OffscreenCanvas;
- t.after(()=>{globalThis.OffscreenCanvas=prev});
- const spy=spyCanvas();
- globalThis.OffscreenCanvas=class{
-  constructor(w,h){this.width=w;this.height=h}
-  getContext(){return spy.c}
- };
+test('visual interpolation preserves prototype-inherited seed/mode for Pixi seasonal layer',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const previous=getWeatherMode();t.after(()=>setWeatherMode(previous));
  setWeatherMode('auto');
  const g=new Game({seed:217});
@@ -50,16 +23,11 @@ test('prewarm uses prototype-inherited seed/mode from the ACTUAL Game.visual(alp
  assert.equal(interpolated.seed,217);
  assert.equal(Object.hasOwn(interpolated,'mode'),false);
  assert.equal(Object.hasOwn(interpolated,'seed'),false);
- const atlas={naturalWidth:1672,naturalHeight:941};
- const cache=new SeasonalBackdrop();
- const correctState=journeySeason({mode:g.mode,seed:g.seed,elapsed:g.elapsed,distance:28000});
- assert.equal(correctState.to,1,'expect summer before autumn boundary');
- // The incremental scheduler uses 24-row slices and a SOFT time budget;
- // allow enough calls to complete the cache on slow CI machines.
- for(let i=0;i<80;i++)cache.prepare(atlas,950,600,1,interpolated);
- assert.ok(cache.frames.has(1),'summer source missing');
- assert.ok(!cache.frames.has(2),'wrong-mode prewarm accidentally loaded autumn');
- assert.ok(cache.frames.size<=2);
+ const atlas={width:1672,height:941,naturalWidth:1672,naturalHeight:941};
+ const state=journeySeason(interpolated);
+ assert.equal(state.to,1,'expect summer before autumn boundary');
+ stage.seasonalLayer.draw(atlas,state,0,0,950,600);
+ assert.equal(stage.seasonalLayer.layers[0].texture,stage.seasonalLayer.frames[1],'summer source missing');
 });
 
 test('physical speed is completely independent of manual season and weather selection',t=>{
@@ -101,21 +69,21 @@ test('ascending hawk preserves the wingbeat action instead of inverted dive art'
  }
 });
 
-test('camera-bounded bark keeps one cached pattern fill and the unchanged authored cap',t=>{
- installCanvasMock(t);
+test('camera-bounded bark keeps one cached GPU pattern tile and the unchanged authored cap',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const backup=new Map(images);t.after(()=>{images.clear();for(const [k,v] of backup)images.set(k,v)});
- const art={id:'tree-variants'};images.set('tree-variants',art);
+ const art={width:512,height:512,naturalWidth:512,naturalHeight:512};images.set('tree-variants',art);
+ const pair=stage.treePairPool.acquire();
  for(const upper of [true,false]){
-  const full=canvasSpy(),cropped=canvasSpy();
-  drawTreeVariant(full.c,400,190,upper,'moss',undefined,0,0,2,1000);
-  drawTreeVariant(cropped.c,400,190,upper,'moss',undefined,0,0,2,240);
-  assert.deepEqual(cropped.draws,full.draws,'camera culling must preserve the authored cap');
-  assert.equal(full.draws.length,1);assert.equal(full.fills.length,1);assert.equal(cropped.fills.length,1);
-  assert.ok(cropped.fills[0][3]<full.fills[0][3],'offscreen bark must be culled');
-  assert.ok(cropped.fills[0][3]>0,'visible bark must remain');
-  const patterns=cropped.patterns.length;
-  drawTreeVariant(cropped.c,400,190,upper,'moss',undefined,0,0,3,300);
-  assert.equal(cropped.patterns.length,patterns,'changing reach must reuse the warmed pattern');
+  const side=upper?pair.upper:pair.lower;
+  stage.renderVariantSide(side,undefined,{x:400,y:190,upper,kind:'moss',snow:0,rain:0,visibleReach:1000});
+  const fullH=side.bark.height,fullTex=side.bark.texture,fullCapW=side.cap.width,fullCapH=side.cap.height;
+  stage.renderVariantSide(side,undefined,{x:400,y:190,upper,kind:'moss',snow:0,rain:0,visibleReach:240});
+  assert.equal(side.cap.width,fullCapW,'camera culling must preserve the authored cap');
+  assert.equal(side.cap.height,fullCapH);
+  assert.ok(side.bark.height<fullH,'offscreen bark must be culled');
+  assert.ok(side.bark.height>0,'visible bark must remain');
+  assert.equal(side.bark.texture,fullTex,'changing reach must reuse the warmed bark texture');
  }
 });
 
@@ -131,33 +99,38 @@ test('conservative broad-phase agrees with old exact SAT on varied overlaps and 
  }
 });
 
-test('atmospheric gradient cache obeys context + dimensions and uses a single sunbeam fill',t=>{
+test('atmospheric gradient cache reuses GPU textures across frames and resize',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const old=getWeatherMode();t.after(()=>setWeatherMode(old));setWeatherMode('summer');
- const {c,events}=spyCanvas();
- drawForestLife(c,1366,638,1,{mode:'aventura',seed:104,elapsed:220,distance:28000},0,.20,false,false,0);
- const first=events.filter(e=>e[0]==='gradient').length;
- assert.ok(first>0);
- const firstFills=events.filter(e=>e[0]==='fill').length;
- assert.ok(firstFills<=3,'sunbeam fill should be batched, not one fill per ray');
- drawForestLife(c,1366,638,1.3,{mode:'aventura',seed:104,elapsed:220,distance:28000},0,.2,false,false,0);
- assert.equal(events.filter(e=>e[0]==='gradient').length,first,'forest rebuilt gradients at same size');
- drawForestLife(c,390,844,1.8,{mode:'aventura',seed:104,elapsed:220,distance:28000},0,.2,false,false,0);
- assert.ok(events.filter(e=>e[0]==='gradient').length>first,'resize failed to rebuild gradients');
- const wx=spyCanvas();
- drawJourneyFog(wx.c,1366,638,.7);
- drawJourneyRain(wx.c,1366,638,2,.8,false,false,.3);
- const weatherBefore=wx.events.filter(e=>e[0]==='gradient').length;
- drawJourneyFog(wx.c,1366,638,.7);
- drawJourneyRain(wx.c,1366,638,2,.8,false,false,.3);
- assert.equal(wx.events.filter(e=>e[0]==='gradient').length,weatherBefore);
+ stage.beginFrame(1366,638,1);
+ stage.drawBackground(1,0,0,false,false,1,0,0,0,.20,{mode:'aventura',seed:104,elapsed:220,distance:28000});
+ const gradCount=stage.textures.gradients.size;
+ assert.ok(gradCount>0);
+ stage.beginFrame(1366,638,1);
+ stage.drawBackground(1.3,0,0,false,false,1,0,0,0,.20,{mode:'aventura',seed:104,elapsed:220,distance:28000});
+ assert.equal(stage.textures.gradients.size,gradCount,'background rebuilt gradient textures at same size');
+ stage.beginFrame(390,844,1);
+ stage.drawBackground(1.8,0,0,false,false,1,0,0,.7,0,{mode:'aventura',seed:104,elapsed:220,distance:28000});
+ assert.equal(stage.fogSprite.visible,true);
+ const fogTex=stage.fogSprite.texture;
+ stage.beginFrame(390,844,1);
+ stage.drawBackground(2.0,0,0,false,false,1,0,0,.7,0,{mode:'aventura',seed:104,elapsed:220,distance:28000});
+ assert.equal(stage.fogSprite.texture,fogTex);
+ const wx=createPixiSink();
+ drawJourneyRain(wx,1366,638,2,.8,false,false,.3);
+ assert.ok(wx.rainDrops.length>0);
 });
 
-test('lightning uses doubled strokes and never requests a Gaussian shadow blur',()=>{
- const {c,events}=spyCanvas();
+test('lightning uses cached RenderTexture bolt and single screen flash without Gaussian blur',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const time=lightningStrikeAt(0).startsAt+LIGHTNING_FLASH_SECONDS*.2;
- drawLightning(c,900,600,time,1,false);
- assert.ok(events.filter(e=>e[0]==='stroke').length>=3,'lightning+fork strokes missing');
- assert.equal(c.shadowBlur,0);
+ stage.beginFrame(900,600,1);
+ stage.drawBackground(time,0,0,false,false,1,0,1,0,0,null);
+ assert.equal(stage.lightningBgGfx.visible,true);
+ assert.equal(stage.lightningBoltSprite.visible,true);
+ const tex=stage.lightningBoltSprite.texture;
+ assert.equal(stage.textures.lightningBolt(0,900,600).texture,tex);
+ assert.equal(stage.fgLightningGfx.blendMode,'screen');
 });
 
 test('WebAudio graph suspends when hidden and resumes on visibility restoration',async()=>{

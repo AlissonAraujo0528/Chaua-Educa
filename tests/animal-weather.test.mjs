@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {AnimalWeather,animalContactPoints,drawAnimalSurface} from '../Chaua-Educa-main/js/animal-weather.mjs';
 import {ANIMAL_CONTACTS} from '../Chaua-Educa-main/js/animal-contact-data.mjs';
+import {createPixiSink} from './helpers/pixi-node.mjs';
 const identity={a:1,b:0,c:0,d:1,e:0,f:0};
 function context(matrix=identity){
- const calls=[];
- return new Proxy({matrix,calls,getTransform(){return this.matrix;}},{get(o,k){return k in o?o[k]:(...args)=>calls.push([k,...args]);}});
+ return createPixiSink(matrix);
 }
 const pose={sheet:'parrot-flight',frame:0,rect:[-77,-77,154,154]};
 function run(fx,c,time,opts={},actor={}){fx.begin(c,{time,seed:42,snow:1,wet:1,...opts});fx.actor(c,{id:'bird',pose,moving:false,...actor});}
@@ -23,12 +23,12 @@ test('contacts cover every flight, legacy pose and official A2 frame without fac
 });
 test('snow is subtle and static in reduced motion, absent before deposition',()=>{
  const points=animalContactPoints(pose),c=context();
- drawAnimalSurface(c,points,{snow:0});assert.equal(c.calls.length,0);
+ drawAnimalSurface(c,points,{snow:0});assert.equal(c.surfaceSnow.length,0);
  drawAnimalSurface(c,points,{snow:1,reduced:true});
- assert.equal(c.calls.filter(x=>x[0]==='stroke').length,3);
- assert.ok(c.calls.every(x=>!['drawImage','fillRect'].includes(x[0])));
+ assert.equal(c.surfaceSnow.filter(x=>x.kind==='cap').length,3);
+ assert.equal(c.surfaceSnow.filter(x=>x.kind==='flake').length,0);
  const low=context();drawAnimalSurface(low,points,{snow:1,low:true});
- assert.equal(low.calls.filter(x=>x[0]==='stroke').length,2);
+ assert.equal(low.surfaceSnow.filter(x=>x.kind==='cap').length,2);
 });
 test('wing release detaches from translated mirrored pose; gravity is world-down',()=>{
  const fx=new AnimalWeather(),c=context({a:2,b:0,c:0,d:2,e:25,f:60});
@@ -63,10 +63,10 @@ test('rain beads release after surface residence, dry weather never emits water'
 test('first snow contacts precede deposition, while reduced motion stays static',()=>{
  const points=animalContactPoints(pose),c=context();
  drawAnimalSurface(c,points,{snow:0,snowfall:1,time:0});
- assert.ok(c.calls.some(x=>x[0]==='arc'));
- assert.ok(!c.calls.some(x=>x[0]==='stroke'),'first snow cannot create a full permanent coat');
+ assert.ok(c.surfaceSnow.some(x=>x.kind==='flake'));
+ assert.equal(c.surfaceSnow.some(x=>x.kind==='cap'),false,'first snow cannot create a full permanent coat');
  const reduced=context();drawAnimalSurface(reduced,points,{snow:0,snowfall:1,time:0,reduced:true});
- assert.equal(reduced.calls.length,0);
+ assert.equal(reduced.surfaceSnow.length,0);
 });
 test('dry frames create no contact records; a predator entering in a dive releases once',()=>{
  const fx=new AnimalWeather(),c=context();

@@ -1,73 +1,69 @@
-import {BufferImageSource, GlProgram, Mesh, Shader, UniformGroup, Color, GraphicsPath, Matrix, Texture} from './vendor/pixi/pixi-8.6.6.mjs';
+import {BufferImageSource, GlProgram, Mesh, Shader, UniformGroup, Color, GraphicsPath, Texture} from './vendor/pixi/pixi-8.6.6.mjs';
 
 const GRADIENT_STYLES = new WeakMap();
 const GRADIENT_SIZE = 128;
-
-export class SceneGradient {
-    constructor(points) {
-        this.points = points;
-        this.stops = [];
-    }
-
-    addColorStop(offset, color) {
-        this.stops.push([offset, new Color(color).toArray()]);
-        this.stops.sort((a, b) => a[0] - b[0]);
-        GRADIENT_STYLES.delete(this);
-    }
-
-    style() {
-        const cached = GRADIENT_STYLES.get(this);
-        if (cached) return cached;
-        const style = this.points.length === 4 ? this.linear() : this.radial();
-        GRADIENT_STYLES.set(this, style);
-        return style;
-    }
-
-    sample(t, output, index) {
-        if (!this.stops.length) return;
-        const upper = this.stops.findIndex(([offset]) => offset >= t);
-        const [lowOffset, low] = this.stops[Math.max(0, upper === -1 ? this.stops.length - 1 : upper - 1)];
-        const [highOffset, high] = this.stops[upper === -1 ? this.stops.length - 1 : upper];
-        const mix = highOffset === lowOffset ? 0 : (t - lowOffset) / (highOffset - lowOffset);
-        const alpha = low[3] + (high[3] - low[3]) * mix;
-        for (let i = 0; i < 3; i++) output[index + i] = Math.round(255 * alpha * (low[i] + (high[i] - low[i]) * mix));
-        output[index + 3] = Math.round(255 * alpha);
-    }
-
-    linear() {
-        const [x0, y0, x1, y1] = this.points;
-        const dx = x1 - x0, dy = y1 - y0, size = GRADIENT_SIZE;
-        const resource = new Uint8Array(size * 4);
-        for (let x = 0; x < size; x++) this.sample(x / (size - 1), resource, x * 4);
-        return this.textureStyle(resource, size, 1,
-            new Matrix(dx / size, dy / size, -dy, dx, x0, y0));
-    }
-
-    radial() {
-        const [x0, y0, r0, x1, y1, r1] = this.points;
-        const left = Math.min(x0 - r0, x1 - r1), top = Math.min(y0 - r0, y1 - r1);
-        const width = Math.max(x0 + r0, x1 + r1) - left;
-        const height = Math.max(y0 + r0, y1 + r1) - top;
-        const dx = x1 - x0, dy = y1 - y0, dr = r1 - r0;
-        const a = dx * dx + dy * dy - dr * dr;
-        const size = GRADIENT_SIZE, resource = new Uint8Array(size * size * 4);
-        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-            const px = left + (x + .5) * width / size - x0;
-            const py = top + (y + .5) * height / size - y0;
-            const b = -2 * (px * dx + py * dy + r0 * dr);
-            const c = px * px + py * py - r0 * r0;
-            const discriminant = Math.max(0, b * b - 4 * a * c);
-            const t = Math.abs(a) < 1e-9 ? -c / b : (-b - Math.sqrt(discriminant)) / (2 * a);
-            this.sample(Math.max(0, Math.min(1, t)), resource, (y * size + x) * 4);
+const GRADIENT_FINALIZER = typeof FinalizationRegistry === 'function'
+    ? new FinalizationRegistry(entry => {
+        if (!entry.destroyed) {
+            entry.destroyed = true;
+            entry.texture.destroy(true);
         }
-        return this.textureStyle(resource, size, size, new Matrix(width / size, 0, 0, height / size, left, top));
-    }
+    })
+    : null;
 
-    textureStyle(resource, width, height, matrix) {
-        const source = new BufferImageSource({ resource, width, height, format: 'rgba8unorm',
-            alphaMode: 'premultiplied-alpha', addressModeV: 'clamp-to-edge', addressModeU: 'clamp-to-edge' });
-        return { texture: new Texture({ source }), matrix };
+function disposeGradientEntry(entry) {
+    if (!entry || entry.destroyed) return;
+    entry.destroyed = true;
+    GRADIENT_FINALIZER?.unregister(entry);
+    entry.texture.destroy(true);
+}
+
+export function parseGradientStops(stops) {
+    return stops
+        .map(([offset, color]) => [offset, new Color(color).toArray()])
+        .sort((a, b) => a[0] - b[0]);
+}
+
+export function sampleGradientStops(stops, t, output, index) {
+    if (!stops.length) return;
+    const upper = stops.findIndex(([offset]) => offset >= t);
+    const [lowOffset, low] = stops[Math.max(0, upper === -1 ? stops.length - 1 : upper - 1)];
+    const [highOffset, high] = stops[upper === -1 ? stops.length - 1 : upper];
+    const mix = highOffset === lowOffset ? 0 : (t - lowOffset) / (highOffset - lowOffset);
+    const alpha = low[3] + (high[3] - low[3]) * mix;
+    for (let i = 0; i < 3; i++) output[index + i] = Math.round(255 * alpha * (low[i] + (high[i] - low[i]) * mix));
+    output[index + 3] = Math.round(255 * alpha);
+}
+
+export function createLinearGradientTexture(rawStops, length = GRADIENT_SIZE, vertical = true) {
+    const stops = parseGradientStops(rawStops);
+    const resource = new Uint8Array(length * 4);
+    for (let i = 0; i < length; i++) sampleGradientStops(stops, i / (length - 1), resource, i * 4);
+    const width = vertical ? 1 : length;
+    const height = vertical ? length : 1;
+    const source = new BufferImageSource({
+        resource, width, height, format: 'rgba8unorm',
+        alphaMode: 'premultiplied-alpha', addressModeV: 'clamp-to-edge', addressModeU: 'clamp-to-edge'
+    });
+    return new Texture({ source });
+}
+
+export function createRadialGradientTexture(rawStops, size = GRADIENT_SIZE, innerRatio = 0) {
+    const stops = parseGradientStops(rawStops);
+    const resource = new Uint8Array(size * size * 4);
+    const half = (size - 1) * 0.5;
+    const span = Math.max(1e-6, 1 - innerRatio);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const dx = (x - half) / half, dy = (y - half) / half;
+        const r = Math.hypot(dx, dy);
+        const t = Math.max(0, Math.min(1, (r - innerRatio) / span));
+        sampleGradientStops(stops, t, resource, (y * size + x) * 4);
     }
+    const source = new BufferImageSource({
+        resource, width: size, height: size, format: 'rgba8unorm',
+        alphaMode: 'premultiplied-alpha', addressModeV: 'clamp-to-edge', addressModeU: 'clamp-to-edge'
+    });
+    return new Texture({ source });
 }
 
 // Traces the tessellated contour, preserving dash phase through every segment.
@@ -109,6 +105,7 @@ export class WetFruitMesh extends Mesh {
         const uniforms = new UniformGroup({
             uFruitRect: {value:new Float32Array(4),type:'vec4<f32>'},
             uWetness: {value:0,type:'f32'},
+            uFrost: {value:0,type:'f32'},
         });
         const shader = new Shader({
             glProgram:GlProgram.from({
@@ -133,17 +130,33 @@ export class WetFruitMesh extends Mesh {
                     uniform sampler2D uAtlas;
                     uniform vec4 uFruitRect;
                     uniform float uWetness;
+                    uniform float uFrost;
                     uniform vec4 uWorldColorAlpha;
                     uniform vec4 uColor;
                     void main() {
                         vec4 fruit = texture2D(uAtlas, uFruitRect.xy + vFruitUV * uFruitRect.zw);
-                        vec2 delta = vFruitUV * 128.0 - vec2(82.0, 48.0);
-                        vec2 rotated = mat2(0.9393727, -0.3428978, 0.3428978, 0.9393727) * delta;
-                        float edge = length(rotated / vec2(5.0, 12.0)) - 1.0;
-                        float highlight = (1.0 - smoothstep(-vEdgeWidth, vEdgeWidth, edge)) * uWetness * 0.32;
-                        // The atlas is premultiplied. Tint only its existing coverage.
-                        vec3 shine = vec3(210.0, 236.0, 245.0) / 255.0 * fruit.a;
-                        gl_FragColor = vec4(mix(fruit.rgb, shine, highlight), fruit.a) * uWorldColorAlpha * uColor;
+                        vec2 localPos = vFruitUV * 128.0;
+                        vec3 rgb = fruit.rgb;
+                        if (uFrost > 0.0) {
+                            vec3 iceWash = vec3(172.0, 217.0, 242.0) / 255.0 * fruit.a;
+                            rgb = mix(rgb, iceWash, 0.29 * uFrost);
+                            vec2 frostDelta = localPos - vec2(88.32, 46.08);
+                            vec2 frostRot = mat2(0.9523336, 0.3050586, -0.3050586, 0.9523336) * frostDelta;
+                            float frostEdge = length(frostRot / vec2(17.92, 37.12)) - 1.0;
+                            float frostSheen = (1.0 - smoothstep(-vEdgeWidth * 0.5, vEdgeWidth * 0.5, frostEdge)) * 0.18 * uFrost;
+                            vec3 frostGlow = vec3(245.0, 252.0, 255.0) / 255.0 * fruit.a;
+                            rgb = mix(rgb, frostGlow, frostSheen);
+                        }
+                        if (uWetness > 0.0) {
+                            vec2 delta = localPos - vec2(82.0, 48.0);
+                            vec2 rotated = mat2(0.9393727, -0.3428978, 0.3428978, 0.9393727) * delta;
+                            float edge = length(rotated / vec2(5.0, 12.0)) - 1.0;
+                            float highlight = (1.0 - smoothstep(-vEdgeWidth, vEdgeWidth, edge)) * uWetness * 0.32;
+                            // The atlas is premultiplied. Tint only its existing coverage.
+                            vec3 shine = vec3(210.0, 236.0, 245.0) / 255.0 * fruit.a;
+                            rgb = mix(rgb, shine, highlight);
+                        }
+                        gl_FragColor = vec4(rgb, fruit.a) * uWorldColorAlpha * uColor;
                     }`,
             }),
             resources:{uAtlas:texture.source,wetFruitUniforms:uniforms},
@@ -154,7 +167,7 @@ export class WetFruitMesh extends Mesh {
         this.paintUniforms = uniforms;
     }
 
-    setFrame(texture, [x,y,width,height], wetness) {
+    setFrame(texture, [x,y,width,height], wetness, frost = 0) {
         this.texture = texture;
         this.shader.resources.uAtlas = texture.source;
         const uniforms = this.paintUniforms.uniforms;
@@ -163,6 +176,7 @@ export class WetFruitMesh extends Mesh {
         uniforms.uFruitRect[2]=width/texture.source.width;
         uniforms.uFruitRect[3]=height/texture.source.height;
         uniforms.uWetness=wetness;
+        uniforms.uFrost=frost;
         this.paintUniforms.update();
     }
 }
