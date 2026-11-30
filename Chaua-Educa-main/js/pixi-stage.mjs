@@ -17,7 +17,7 @@ import {RUNTIME_ART} from './runtime-art-data.mjs';
 import {TREE_WIDTH} from './forest-geometry.mjs';
 import {FOODS} from './foods.mjs';
 import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
-import {parrotAction, ACTION_TIMINGS} from './action-states.mjs';
+import {parrotAction, hawkStrikeFrame, ACTION_TIMINGS} from './action-states.mjs';
 import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
 import {birdAnimation, hawkAnimation} from './animation.mjs';
 import {hawkAngle} from './collision.mjs';
@@ -34,7 +34,7 @@ import {TREE_CELL, TREE_CAP_Y, TREE_CORE_WIDTH, TREE_VARIANT_INDEX, TREE_SPLICES
 import {advanceFlightCamera, flightViewport} from './viewport.mjs';
 import {journeyRain, journeyStorm, journeyWind, flightGust, journeyFog, lightningFlashStrength, drawJourneyRain, drawForegroundRain, drawSurfaceRainImpacts, drawWindGusts} from './weather.mjs';
 import {lightningStrikeAt} from './lightning.mjs';
-import {TreeDrips} from './weather-art.mjs';
+import {drawWater, TreeDrips} from './weather-art.mjs';
 import {WeatherMotion} from './weather-motion.mjs';
 import {AnimalWeather} from './animal-weather.mjs';
 import {drawSnowfall, drawSnowContact, snowRevealHeight, winterBreathSettings} from './winter-vfx.mjs';
@@ -42,13 +42,10 @@ import {birdFoot, homePerchLayout, woodContactPosition} from './render.mjs';
 
 const TAU = Math.PI * 2;
 const ROUTE_LINE_DASH = Object.freeze([4, 8]);
+const WOOD_CRACK_SECONDS = .108;
 const HAWK_LINE_DASH = Object.freeze([6, 8]);
 const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
 const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
-const PEPPER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) => ({
- color: (255 << 16) | (Math.floor(80 + (idx + 1) * 18) << 8) | 40,
- alpha: 0.8 - (idx + 1) * 0.09
-})));
 const FEATHER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) => ({
  color: 0xffe16e,
  alpha: 0.8 - (idx + 1) * 0.08
@@ -243,10 +240,9 @@ export class PixiStage {
   this.worldActorsContainer.addChild(this.worldActorsInner);
   root.addChild(this.worldActorsContainer);
 
-  this.pepperAuraSprite = new Sprite();
   this.featherAuraSprite = new Sprite();
   this.trailsGfx = new Graphics();
-  this.worldActorsInner.addChild(this.pepperAuraSprite, this.featherAuraSprite, this.trailsGfx);
+  this.worldActorsInner.addChild(this.featherAuraSprite, this.trailsGfx);
 
   this.hawksContainer = new Container();
   this.worldActorsInner.addChild(this.hawksContainer);
@@ -287,6 +283,10 @@ export class PixiStage {
   this.worldActorsInner.addChild(this.refugeView);
 
   this.birdHolder = new Container();
+  this.pepperTrail = new Sprite();
+  this.pepperTrail.anchor.set(1,.5);
+  this.pepperTrail.visible = false;
+  this.birdHolder.addChild(this.pepperTrail);
   this.birdPair = createActorPair(this.birdHolder);
   this.birdBlinkHolder = new Container();
   this.birdBlinkEye = new Sprite();
@@ -524,6 +524,10 @@ export class PixiStage {
   this.textures.shieldRingTexture();
   this.textures.shieldDashedRingTexture();
   this.textures.pepperTexture();
+  this.textures.pepperTrailTexture();
+  this.textures.woodFractureSheet();
+  const strikeArt=actionSheets.get('hawk-strike');
+  if(strikeArt)this.gpu.texture?.bind(this.textures.entry(strikeArt).full);
   this.textures.leafTexture('#b0c16c', '#497e49', 75);
   this.textures.leafTexture('#a5b96b', '#47794b', 55);
   this.textures.leafTexture('#b8cc6d', '#79a05b', 16);
@@ -580,7 +584,6 @@ export class PixiStage {
   this.homeWashContainer.visible = false;
   this.worldTreesContainer.visible = false;
   this.worldActorsContainer.visible = false;
-  this.pepperAuraSprite.visible = false;
   this.featherAuraSprite.visible = false;
   this.trailsGfx.visible = false;
   this.shieldContainer.visible = false;
@@ -1049,7 +1052,7 @@ export class PixiStage {
    sideView.scale.set(1, syFactor);
   }
 
-  const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE && !upper && breakAge === undefined ? precomposedSnowStage(snow) : 0;
+  const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE && !upper ? precomposedSnowStage(snow) : 0;
   if (!upper && breakAge === undefined) maybePrefetchFirstWinterStage(snow, precomposedLevel);
   const capArt = resolveWinterCapArt({ winterDisplayStage }, 'special', precomposedLevel, index);
   const packed = capArt?.packed ?? null;
@@ -1062,7 +1065,7 @@ export class PixiStage {
   const left = -TREE_CELL * scale / 2;
   const barkTex = this.variantBarkTexture(image, index);
 
-  if (breakAge === undefined || breakAge < .055) {
+  if (breakAge === undefined || breakAge < WOOD_CRACK_SECONDS) {
    const reach = Math.max(join, Math.min(1000, Number.isFinite(visibleReach) ? visibleReach : 1000)) - join;
    if (reach > 0) {
     sideView.bark.visible = true;
@@ -1135,23 +1138,21 @@ export class PixiStage {
     }
    }
 
-   if (breakAge !== undefined) {
-    sideView.fracture.visible = true;
-    sideView.fracture.clear()
-     .moveTo(-9, 6).lineTo(2, 23).lineTo(-5, 39).lineTo(11, 57).lineTo(2, 83)
-     .stroke({ color: '#2b180e', width: 3.5, cap: 'round', join: 'round' })
-     .moveTo(2, 23).lineTo(-14, 30).lineTo(-22, 38)
-     .moveTo(-5, 39).lineTo(12, 44).lineTo(21, 56)
-     .moveTo(11, 57).lineTo(-3, 69)
-     .stroke({ color: '#3e2723', width: 1.8, cap: 'round', join: 'round' })
-     .moveTo(-8, 8).lineTo(3, 24).lineTo(-4, 40).lineTo(12, 58)
-     .stroke({ color: '#8d6e63', width: 1 });
+   if (breakAge !== undefined && index < 2) {
+    const frame=Math.min(2,Math.floor(breakAge/WOOD_CRACK_SECONDS*3));
+    const atlas=this.textures.woodFractureSheet();
+    sideView.crack.visible=true;
+    sideView.crack.texture=this.textures.frame(atlas,frame*TREE_CELL,index*TREE_CELL+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y);
+    sideView.crack.position.set(left,0);
+    sideView.crack.setSize(TREE_CELL*scale,join);
    }
   } else {
-   const elapsed = breakAge - .055;
-   sideView.alpha = Math.max(0, 1 - elapsed / .26);
+   const elapsed = breakAge - WOOD_CRACK_SECONDS;
+   sideView.alpha = Math.max(0, 1 - elapsed / .24);
    sideView.shardsGroup.visible = true;
-   const capTex = this.textures.frame(image, sx, sy + TREE_CAP_Y, TREE_CELL, splice - TREE_CAP_Y);
+   const capTex = preparedVariant && packed
+    ? this.textures.frame(preparedVariant,packed[1],packed[2]+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y)
+    : this.textures.frame(image,sx,sy+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y);
    const edges = [-TREE_CELL * scale / 2, -19, 19, TREE_CELL * scale / 2];
    for (let i = 0; i < 3; i++) {
     const dir = i - 1;
@@ -1273,6 +1274,17 @@ export class PixiStage {
   holder.rotation = rot;
 
   const action = parrotAction(props);
+  if(holder===this.birdHolder){
+   const trail=this.pepperTrail;
+   trail.visible=turbo&&!reduced&&action?.sheet==='parrot-flight';
+   if(trail.visible){
+    // The authored flight frames face right; their tail tip is around
+    // (38, 150) in the 256px cell. Everything behind it stays in bird space.
+    trail.texture=this.textures.pepperTrailTexture();
+    trail.position.set(-54*scale,13*scale);
+    trail.setSize((46+Math.sin(time*21)*6)*scale,13*scale);
+   }
+  }
   let drewAction = false;
   if (action) {
    const sheetImg = actionSheets.get(action.sheet);
@@ -1353,19 +1365,9 @@ export class PixiStage {
    this.drawSweatDrops(fxGfx, ex, ey, size, time);
   }
 
-  if (turbo && !perched && !reduced) {
-   fxGfx.visible = true;
-   if (defeated || surprise || stamina >= .28) fxGfx.clear();
-   for (let i = 0; i < 3; i++) {
-    const off = ((time * 800 + i * 45) % (size * 1.2)) - size * 0.6;
-    const ly = (i - 1) * (size * 0.22);
-    fxGfx.moveTo(-off - size * 0.2, ly).lineTo(-off, ly)
-     .stroke({ color: '#ffffffaa', width: 2.2, cap: 'round' });
-   }
-  }
   if (won && !reduced) {
    fxGfx.visible = true;
-   if (!turbo && !(defeated || surprise) && stamina >= .28) fxGfx.clear();
+   if (!(defeated || surprise) && stamina >= .28) fxGfx.clear();
    for (let i = 0; i < 2; i++) {
     const phase = (time * 1.5 + i * 0.5) % 1;
     const hx = Math.sin(phase * 4 + i) * 12;
@@ -1626,38 +1628,6 @@ export class PixiStage {
   const trailsGfx = this.trailsGfx;
   trailsGfx.clear();
   let hasTrails = false;
-  if (game.pepper > 0) {
-   const rem = Math.min(1, game.pepper / 2);
-   const r = (46 + 14 * rem) * (reduced ? 1 : 1 + Math.sin(game.elapsed * 12) * 0.08);
-   this.pepperAuraSprite.visible = true;
-   this.pepperAuraSprite.texture = this.textures.radialGradient(
-    'chaua-pepper-aura', [[0, '#ff523366'], [0.5, '#ff883344'], [1, '#ff330000']], 128, 8 / 60
-   );
-   this.pepperAuraSprite.position.set(game.x - r, game.y - r);
-   this.pepperAuraSprite.setSize(r * 2, r * 2);
-   this.pepperAuraSprite.alpha = 0.5 + 0.5 * rem;
-   if (!reduced) {
-    hasTrails = true;
-    const baseAlpha = 0.5 + 0.5 * rem;
-    for (let i = 1; i <= 8; i++) {
-     const tx = game.x - i * 14;
-     const ty = game.y + Math.sin(game.elapsed * 16 - i * 0.8) * 8;
-     const sz = (8 - i) * 1.5;
-     const tc = PEPPER_TRAIL_COLORS[i - 1];
-     trailsGfx.save();
-     trailsGfx.translateTransform(tx, ty);
-     trailsGfx.rotateTransform(-0.2);
-     trailsGfx.ellipse(0, 0, Math.max(.1, sz * 1.8), Math.max(.1, sz * 0.8)).fill({ color: tc.color, alpha: tc.alpha * baseAlpha });
-     trailsGfx.restore();
-    }
-    for (let i = 0; i < 4; i++) {
-     const lx = ((game.elapsed * 800 + i * 220) % (view.w + 200)) - 100;
-     const ly = 80 + (i * 135) % (HEIGHT - 160);
-     trailsGfx.moveTo(lx, ly).lineTo(lx - 60 - i * 20, ly);
-    }
-    trailsGfx.stroke({ color: '#ffecd1', alpha: 0.4 * baseAlpha, width: 1.8 });
-   }
-  }
   if (game.feather > 0) {
    const rem = Math.min(1, game.feather / 3);
    const r = (66 + 18 * rem) * (reduced ? 1 : 1 + Math.sin(game.elapsed * 3) * 0.06);
@@ -1732,7 +1702,10 @@ export class PixiStage {
       .stroke({ color: e.targetLocked ? '#a85b34aa' : '#755a45aa', width: 2 });
     }
     if (e.warning <= 0 && drawSprite) {
-     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather);
+     const hit=game.state==='impact'&&game.endCause==='hawk'&&game.hit?.id===e.id;
+    const strike=hit?(game.hit.age<.15?2:3):
+     game.state==='playing'?hawkStrikeFrame(e,game.x,game.y):null;
+    this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
     }
    } else if (!e.collected && drawSprite) {
     this.drawPickup(e, game.elapsed, reduced, low, snow, wet);
@@ -1818,6 +1791,7 @@ export class PixiStage {
 
   // Gameplay particles & AnimalWeather
   const partAt = probe && probe.deep ? probe.begin('render.particles') : 0;
+  this.actorWeatherSink.worldMode = true;
   if (!reduced && game.particles.length) {
    const limit = low ? Math.min(32, game.particles.length) : game.particles.length;
    const discTex = this.textures.circleDiscTexture();
@@ -1826,7 +1800,10 @@ export class PixiStage {
    for (let i = 0; i < limit; i++) {
     const p = game.particles[i];
     const alpha = Math.max(0, p.life / (p.maxLife ?? .7));
-    if (p.feather) {
+    if(p.waterImpact){
+     const frame=Math.min(11,5+Math.floor((1-alpha)*7));
+     drawWater(this.actorWeatherSink,frame,p.x,p.y,p.size,alpha);
+    } else if (p.feather) {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.featherTexture(p.color);
      sp.anchor.set(12 / 24, 14 / 30);
@@ -1992,13 +1969,13 @@ export class PixiStage {
   }
  }
 
- drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather) {
+ drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null) {
   if (!images.has('hawk-atlas')) { slot.holder.visible = false; return; }
   const angle = hawkAngle(e);
-  const clip = hawkAnimation(e, time, reduced);
+  const clip = hawkAnimation(e,time,reduced);
   const cAngle = e.retreat ? 0 : angle;
   const pres = hawkPresentation(e, time, reduced, this.hawkPresScratch);
-  const action = pres.action;
+  const action = strike===null?pres.action:{sheet:'hawk-strike',frame:strike};
   slot.holder.position.set(e.x, e.y + pres.offsetY);
   slot.holder.rotation = cAngle + pres.angle;
   slot.orbitStars.visible = false;
@@ -2032,9 +2009,9 @@ export class PixiStage {
     ? { sheet: action.sheet, frame: (action.blend ?? 0) < .5 ? action.frame : (action.next ?? action.frame), rect: [-HAWK_ART.size / 2, -HAWK_ART.size / 2, HAWK_ART.size, HAWK_ART.size] }
     : { sheet: 'hawk', frame: clip.blend < .5 ? clip.frame : clip.next, rect: [-192 * HAWK_ART.atlasScale, -192 * HAWK_ART.atlasScale, 384 * HAWK_ART.atlasScale, 384 * HAWK_ART.atlasScale] },
    moving: !!e.dive || !!action && action.frame >= 2 && action.frame <= 4,
-   hidden: !!e.retreat || e.warning > 0
+   hidden: !!e.retreat || e.warning > 0 || strike!==null
   });
-  if (cold > .18 && !e.retreat && !(e.warning > 0)) {
+  if (cold > .18 && !e.retreat && !(e.warning > 0) && strike===null) {
    const breath = winterBreathSettings('hawk', cold, time, { low, reduced, activity: e.dive ? .75 : 0, seed: e.id || 0 });
    if (breath) {
     const rot = cAngle + pres.angle;

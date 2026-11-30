@@ -146,6 +146,40 @@ export class PixiTextureBank {
   });
  }
 
+ woodFractureSheet() {
+  // Each transparent frame is aligned to the 256px cell of the original trunk.
+  // Rows follow the rotten/hollow variants in the authored atlas.
+  return this.bakeRenderTexture('wood-fracture', 768, 512, (container) => {
+   for(let row=0;row<2;row++)for(let frame=0;frame<3;frame++){
+    const g=new Graphics();
+    g.position.set(frame*256,row*256);
+    const x=row===0?126:104, y=row===0?24:55;
+    g.moveTo(x,y).lineTo(x-7,y+12).lineTo(x-3,y+24);
+    if(frame>0)g.lineTo(x-12,y+42).lineTo(x-7,y+59).lineTo(x-14,y+73);
+    g.stroke({color:'#462314',width:1.5+frame*.75,cap:'round',join:'round'});
+    if(frame>1){
+     g.moveTo(x-3,y+24).lineTo(x+6,y+35).lineTo(x+12,y+51)
+      .moveTo(x-7,y+59).lineTo(x+3,y+66).lineTo(x+1,y+82)
+      .stroke({color:'#5d3020',width:1.65,cap:'round',join:'round'});
+     g.moveTo(x-1,y+24).lineTo(x-10,y+42).lineTo(x-5,y+59)
+      .stroke({color:'#df9b5c',width:1,alpha:.65});
+    }
+    container.addChild(g);
+   }
+  });
+ }
+
+ pepperTrailTexture() {
+  return this.bakeRenderTexture('pepper-tail', 72, 20, (container) => {
+   const g=new Graphics();
+   g.moveTo(1,10).quadraticCurveTo(43,0,71,8).lineTo(71,12)
+    .quadraticCurveTo(41,20,1,10).fill({color:'#e84e26',alpha:.56});
+   g.moveTo(20,10).quadraticCurveTo(49,5,71,8).lineTo(71,12)
+    .quadraticCurveTo(49,15,20,10).fill({color:'#ffae52',alpha:.88});
+   container.addChild(g);
+  });
+ }
+
  snowSheet() {
   return this.bakeRenderTexture('snow-sheet', 48, 16, (container) => {
    const g = new Graphics();
@@ -190,31 +224,25 @@ export class PixiTextureBank {
    g.scaleTransform(scale, scale);
    for (let row = 0; row < bands.length; row++) {
     const { foreground, depth } = bands[row];
-    const strokeMain = foreground ? '#e5f8ff' : '#c4e4f0';
+    const color = foreground ? '#dff5ff' : '#b9deee';
     const baseLen = (foreground ? 10 : 6) + depth * 8;
-    const baseRad = (foreground ? .95 : .48) + depth * .52;
-    const lwOuter = foreground ? 2.1 : 1.1 + depth * .75;
-    const lwInner = foreground ? 1.15 : .65 + depth * .4;
+    const halfWidth = foreground ? .74 : .35 + depth * .33;
     for (let variant = 0; variant < 3; variant++) {
      const length = baseLen + variant * 1.5;
-     const radius = baseRad + variant * .08;
-     const sideways = tilt * length;
-     const tipX = sideways * .42;
-     const tx = variant * cellW + ox;
-     const ty = row * cellH + oy;
-     g.beginPath();
-     g.moveTo(tx, ty);
-     g.quadraticCurveTo(tx + sideways * .22, ty + length * .5, tx + tipX, ty + length);
-     g.stroke({ color: '#305768', width: lwOuter, cap: 'round' });
-     g.beginPath();
-     g.moveTo(tx, ty);
-     g.quadraticCurveTo(tx + sideways * .22, ty + length * .5, tx + tipX, ty + length);
-     g.stroke({ color: strokeMain, width: lwInner, cap: 'round' });
-     g.save();
-     g.translateTransform(tx + tipX, ty + length);
-     g.rotateTransform(-0.1);
-     g.ellipse(0, 0, radius, radius * 1.28).fill(strokeMain);
-     g.restore();
+     const radius = halfWidth + variant * .06;
+     const sway = tilt * length;
+     const end = sway * .42;
+     const x = variant * cellW + ox;
+     const y = row * cellH + oy;
+     // A single tapered streak, with the head formed by the end of the same path.
+     g.beginPath()
+      .moveTo(x, y)
+      .quadraticCurveTo(x + sway * .22 + radius, y + length * .57, x + end + radius, y + length - 1)
+      .quadraticCurveTo(x + end + radius * .55, y + length, x + end, y + length)
+      .quadraticCurveTo(x + end - radius * .6, y + length, x + end - radius, y + length - 1)
+      .quadraticCurveTo(x + sway * .20 - radius, y + length * .57, x, y)
+      .closePath()
+      .fill({ color, alpha: foreground ? .92 : .78 });
     }
    }
    container.addChild(g);
@@ -659,6 +687,7 @@ export class TreeSideView extends Container {
   this.snowRevealGroup.addChild(this.snowOverlay);
   this.snowRevealGroup.mask = this.snowMask;
   this.wet = new Sprite();
+  this.crack = new Sprite();
   this.fracture = new Graphics();
   this.shardsGroup = new Container();
   this.shards = Array.from({ length: 3 }, () => {
@@ -677,6 +706,7 @@ export class TreeSideView extends Container {
    this.snowRevealGroup,
    this.snowMask,
    this.wet,
+   this.crack,
    this.fracture,
    this.shardsGroup
   );
@@ -696,6 +726,7 @@ export class TreeSideView extends Container {
   this.snowRevealGroup.visible = false;
   this.snowMask.visible = false;
   this.wet.visible = false;
+  this.crack.visible = false;
   this.fracture.visible = false;
   this.shardsGroup.visible = false;
  }

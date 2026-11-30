@@ -37,7 +37,8 @@ async function prepareActionTestImages(){
       if(path.includes('/parrot/fly/'))[this.naturalWidth,this.naturalHeight]=[1024,512];
       if(path.includes('/parrot/animations/'))[this.naturalWidth,this.naturalHeight]=[768,512];
       if(path.includes('/hawk/fly/'))[this.naturalWidth,this.naturalHeight]=[1280,640];
-      if(path.includes('/hawk/animations/'))[this.naturalWidth,this.naturalHeight]=[960,640];
+      if(path.includes('/hawk/animations/strike.webp'))[this.naturalWidth,this.naturalHeight]=[640,640];
+      if(path.includes('/hawk/animations/stunned.webp'))[this.naturalWidth,this.naturalHeight]=[960,640];
       if(path.includes('/snake/'))[this.naturalWidth,this.naturalHeight]=[1536,768];
       this.width=this.naturalWidth;this.height=this.naturalHeight;
       queueMicrotask(()=>this.onload?.());

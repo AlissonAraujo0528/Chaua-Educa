@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parrotAction,hawkAction,ACTION_TIMINGS} from '../Chaua-Educa-main/js/action-states.mjs';
+import {parrotAction,hawkAction,hawkStrikeFrame,ACTION_TIMINGS} from '../Chaua-Educa-main/js/action-states.mjs';
 import {ACTION_SHEET_DEFS,drawActionSheet} from '../Chaua-Educa-main/js/action-sheets.mjs';
 import {snakeA2Pose} from '../Chaua-Educa-main/js/snake-a2.mjs';
-test('four parrot and hawk atlas definitions match authored bundle dimensions',()=>{
- assert.equal(Object.keys(ACTION_SHEET_DEFS).length,4);
- assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,6,8,6]);
+test('all parrot and hawk atlas definitions match authored bundle dimensions',()=>{
+ assert.equal(Object.keys(ACTION_SHEET_DEFS).length,5);
+ assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,6,8,4,6]);
  assert.ok(Object.values(ACTION_SHEET_DEFS).every(v=>v.path.startsWith('../public/')&&v.cell>=256));
 });
 test('parrot flight, shield contact and fatal impact never mix their states',()=>{
@@ -55,4 +55,16 @@ test('hawk pose weights are continuous across every wing frame boundary',()=>{
   const a=weights(i/8-1e-8),b=weights(i/8+1e-8);
   assert.ok(a.every((v,k)=>Math.abs(v-b[k])<1e-6));
  }
+});
+
+test('hawk extends its talons only near the player or on impact',()=>{
+ const hawk={x:380,y:320,phase:'crossing',warning:0};
+ assert.equal(hawkStrikeFrame(hawk,220,320),0);
+ assert.equal(hawkStrikeFrame({...hawk,x:300},220,320),1);
+ assert.equal(hawkStrikeFrame({...hawk,x:245},220,320),2);
+ assert.equal(hawkStrikeFrame({...hawk,x:200},220,320),3);
+ assert.equal(hawkStrikeFrame(hawk,220,160),null);
+ assert.equal(hawkStrikeFrame({...hawk,warning:1},220,320),null);
+ assert.equal(hawkStrikeFrame(hawk,220,160,true),2);
+ assert.equal(hawkStrikeFrame({...hawk,retreat:true},220,320,true),null);
 });
