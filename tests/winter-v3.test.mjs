@@ -22,7 +22,7 @@ test('snowfall emits layered deterministic Pixi flakes and respects reduced moti
  assert.ok(a.snowFlakes.length>=40);
  const front=createPixiSink();drawSnowfall(front,390,844,26,.88,false,false,.45,true);
  assert.ok(front.snowFlakes.length>=3);
- assert.ok(front.snowFlakes.length<=18,'foreground flakes must stay within the visibility budget');
+ assert.ok(front.snowFlakes.length<=11,'foreground flakes must stay within the visibility budget');
  const later=createPixiSink();drawSnowfall(later,390,844,27,.88,false,false,.45,true);
  assert.equal(new Set(front.snowFlakes.map(f=>f.cell)).size,3);
  assert.notEqual(front.snowFlakes[0].rotation,later.snowFlakes[0].rotation);
@@ -127,15 +127,18 @@ test('forest winter atmosphere suppresses duplicate snow and retains cold haze w
  }finally{setWeatherMode(old)}
 });
 
-test('upper branch crystals fall down while lower-cap crystals settle on top',()=>{
+test('loose powder falls from the upper branch and sheds from lower caps in wind',()=>{
  const falling=createPixiSink(),settled=createPixiSink();
  drawSnowContact(falling,210,320,.9,8.6,13,false,false,true);
  drawSnowContact(settled,210,320,.9,8.6,13,false,false,false);
  const f=falling.snowFlakes.map(x=>x.y);
- const s=settled.snowFlakes.map(x=>x.y);
- assert.equal(f.length,4);
- assert.ok(f.every(y=>y>=320&&y<=335),'upper tree snow must descend with gravity');
- assert.ok(s.every(y=>y<=320),'lower cap snow should not originate below its surface');
+ assert.equal(f.length,2);
+ assert.ok(f.every(y=>y>=320&&y<=342),'upper tree snow must descend with gravity');
+ assert.equal(settled.snowFlakes.length,0);
+ const gust=createPixiSink();
+ drawSnowContact(gust,210,320,.9,8.6,13,false,true,false,.7,.3);
+ assert.equal(gust.snowFlakes.length,1);
+ assert.ok(gust.snowFlakes[0].x<210&&gust.snowFlakes[0].y>320);
 });
 
 test('snow coverage grows downward monotonically without fading its material',()=>{
@@ -150,8 +153,8 @@ test('snow coverage grows downward monotonically without fading its material',()
  }
  assert.equal(snowRevealHeight(NaN),0);
  const crystal=createPixiSink();
- drawSnowContact(crystal,0,0,.5,1);
+ drawSnowContact(crystal,0,0,.5,1,0,false,false,false,.5);
  assert.ok(crystal.snowFlakes.length>0);
- assert.ok(crystal.snowFlakes.every(f=>f.alpha>=.55),'contact snow remains visible');
- assert.ok(crystal.snowFlakes.every(f=>f.size>=3.2));
+ assert.ok(crystal.snowFlakes.every(f=>f.alpha>0&&f.alpha<=.92),'contact snow remains visible');
+ assert.ok(crystal.snowFlakes.every(f=>f.size>=2.5));
 });

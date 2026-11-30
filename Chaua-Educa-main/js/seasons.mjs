@@ -2,6 +2,8 @@ import {getWeatherMode,journeyRain,journeyStorm} from './weather.mjs';
 import {seasonFromFlight} from './climate-timeline.mjs';
 import {drawSnowfall} from './winter-vfx.mjs';
 
+const wrap=(value,span)=>((value%span)+span)%span;
+
 export function journeySeason(game) {
  const wm = getWeatherMode();
  if (wm === 'spring') return {from: 0, to: 0, mix: 1};
@@ -59,10 +61,11 @@ export function drawSeasonParticles(c,atlas,w,h,time,game,reduced,low,wind=0,mot
   for(let i=0;i<count;i++){
    const size=38+(i%4)*4;
    const phase=i*1.73;
-   const travel=time*(19+i%3*5)+driftOffset*.028+drift*22;
-   const x=w+48-((i*147.7+travel)%(w+96))+Math.sin(time*1.05+phase)*19;
-   const y=((i*97.4+time*(25+i%4*8))%(h+80))-40+Math.sin(time*1.25+phase)*9;
-   const rot=time*.36+Math.sin(time*1.55+phase)*.95+wind*.36;
+   const travel=time*(19+i%3*5)+driftOffset*.028+drift*34+(motion?.leafDrift??0)*(1+i%3*.18);
+   const x=w+48-wrap(i*147.7+travel,w+96)+Math.sin(time*1.05+phase)*19;
+   const fall=time*(25+i%4*8)+(motion?.leafFall??0)*(1+i%3*.24);
+   const y=wrap(i*97.4+fall,h+80)-40+Math.sin(time*1.25+phase)*9;
+   const rot=time*.36+Math.sin(time*1.55+phase)*.95+(motion?.leafTurn??0)*(i%2?-1:1);
    const sxScale=.75+.25*Math.sin(time*1.65+phase);
    const frame=2+(i%2);
    emit(atlas,(frame%2)*cell,Math.floor(frame/2)*cell,cell,cell,x,y,size*sxScale/cell,size/cell,rot,layerAlpha);

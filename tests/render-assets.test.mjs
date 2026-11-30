@@ -24,7 +24,7 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
  globalThis.Image=class {
   naturalWidth=627;naturalHeight=627;width=627;height=627;complete=true;
   set src(value){this.url=value;
-   const page=Object.values(ASSET_CATALOG).find(p=>value.endsWith(p.path.slice(2)));
+   const page=Object.values(ASSET_CATALOG).find(p=>new URL(value).pathname.endsWith(p.path.slice(2)));
    if(page){this.naturalWidth=page.width;this.naturalHeight=page.height;this.width=page.width;this.height=page.height;}
    if(value.includes('/public/snake/')){this.naturalWidth=1536;this.naturalHeight=768;this.width=1536;this.height=768;}
    else if(value.includes('/public/parrot/fly/')){this.naturalWidth=1024;this.naturalHeight=512;this.width=1024;this.height=512;}
