@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.11
+
+- Mostra a floresta antes do primeiro quadro WebGL e mantém a tela inicial estável ao digitar o nome.
+- Mantém o tamanho do Chauá durante a mordida e restaura o pedido de orientação horizontal ao voltar para a tela cheia no celular.
+
 ## 1.1.10
 
 - Concede a Medalha do Reencontro ao pousar no refúgio, com dois chauás reagindo e um chamado curto.

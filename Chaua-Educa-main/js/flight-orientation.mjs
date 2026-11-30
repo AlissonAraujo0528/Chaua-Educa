@@ -22,6 +22,7 @@ export async function requestFlightLandscape(element, doc, display) {
             // Keep the portrait-compatible game available as a fallback.
         }
     }
+    return doc.fullscreenElement === element;
 }
 
 export function releaseFlightLandscape(element, doc, display) {

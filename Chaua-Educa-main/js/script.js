@@ -86,6 +86,7 @@ let benchmarkFlight=null;
 
 function setGraphicsBlocked(blocked,message=''){
     graphicsBlocked=blocked;
+    if(blocked)app.classList.remove('scene-visible');
     $('#resume-button').disabled=blocked;
     $('#btnStart').disabled=blocked||!assetsReady||$('#inputPlayer').value.trim().length<3;
     updateTrainingButton();updateChapterButtons();
@@ -102,7 +103,9 @@ function setGraphicsBlocked(blocked,message=''){
 function drawScene(paint){
     if(!pixiScene||pixiScene.isContextLost)return;
     try{
-        if(paint()&&graphicsBlocked){
+        if(!paint())return;
+        if(!app.classList.contains('scene-visible'))app.classList.add('scene-visible');
+        if(graphicsBlocked){
             renderer.flightBackend='pixi-webgl';
             renderer.flightBackendError=null;
             setGraphicsBlocked(false);
@@ -216,7 +219,15 @@ function resize() {
         const preview=$('.home-preview'),slot=preview?.getBoundingClientRect();
         if(slot?.width>0&&slot.height>0){
             const appRect=app.getBoundingClientRect();
-            renderer.homePreview={x:slot.x-appRect.x+slot.width/2,y:slot.y-appRect.y+slot.height/2,scale:Math.min(slot.width/165,slot.height/170),clip:{x:slot.x-appRect.x,y:slot.y-appRect.y,width:slot.width,height:slot.height}};
+            const menu=$('#home').getBoundingClientRect();
+            const top=Math.max(slot.top,menu.top);
+            const bottom=Math.min(slot.bottom,menu.bottom);
+            renderer.homePreview=bottom>top?{
+                x:slot.x-appRect.x+slot.width/2,
+                y:slot.y-appRect.y+slot.height/2,
+                scale:Math.min(slot.width/165,slot.height/170),
+                clip:{x:slot.x-appRect.x,y:top-appRect.y,width:slot.width,height:bottom-top}
+            }:null;
         }else renderer.homePreview=null;
     }else renderer.homePreview=null;
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
@@ -244,20 +255,49 @@ layoutObserver.observe(app);
 layoutObserver.observe($('#forest'));
 layoutObserver.observe($('.home-preview'));
 window.addEventListener('resize', resize);
-// Dynamic browser bars and the software keyboard can resize the visible area
-// without changing the layout viewport (notably on iOS). Never resize on pinch zoom.
+// Keep the WebGL surface at its normal size while the keyboard is open.
+const homeMenu = $('#home');
+homeMenu.addEventListener('scroll',()=>{needsResize=true;},{passive:true});
+const playerInput = $('#inputPlayer');
+let restingMenuScroll = 0;
 function syncMobileViewport() {
     if(!mobileDevice)return;
     const vv=window.visualViewport;
     if(vv&&Math.abs(vv.scale-1)>.05)return;
     const height=Math.round(vv?.height||innerHeight);
-    const value=`${height}px`;
-    if(app.style.getPropertyValue('--app-height')!==value)app.style.setProperty('--app-height',value);
-    const typing=document.activeElement?.matches('input:not([type=radio]):not([type=range]),textarea');
-    app.classList.toggle('keyboard-open',!!typing&&height<innerHeight*.8);
-    renderer.homeHideCharacter=app.classList.contains('keyboard-open');
+    const wasTyping=app.classList.contains('keyboard-open');
+    const typing=!homeMenu.hidden&&(document.activeElement===playerInput||wasTyping)&&innerHeight-height>=96;
+    if(!typing){
+        const value=`${height}px`;
+        if(app.style.getPropertyValue('--app-height')!==value)app.style.setProperty('--app-height',value);
+        if(wasTyping){
+            app.classList.remove('keyboard-open');
+            app.style.removeProperty('--keyboard-menu-height');
+            homeMenu.scrollTop=restingMenuScroll;
+        }
+        return;
+    }
+    const top=homeMenu.getBoundingClientRect().top;
+    const bottom=(vv?.offsetTop||0)+height;
+    const available=`${Math.max(0,Math.floor(bottom-top))}px`;
+    if(wasTyping&&app.style.getPropertyValue('--keyboard-menu-height')===available)return;
+    if(!wasTyping)restingMenuScroll=homeMenu.scrollTop;
+    app.style.setProperty('--keyboard-menu-height',available);
+    app.classList.add('keyboard-open');
+
+    // Reveal the existing form once per viewport change. The player can then
+    // scroll the menu normally, including when the keyboard leaves little room.
+    if(document.activeElement===playerInput){
+        const field=playerInput.getBoundingClientRect();
+        const button=$('#btnStart').getBoundingClientRect();
+        if(field.top<top||button.bottom>bottom-8){
+            const label=$('label[for=inputPlayer]').getBoundingClientRect();
+            homeMenu.scrollTop+=label.top-top-8;
+        }
+    }
 }
 window.visualViewport?.addEventListener('resize',syncMobileViewport);
+window.visualViewport?.addEventListener('scroll',syncMobileViewport);
 window.addEventListener('resize',syncMobileViewport);
 document.addEventListener('focusin',syncMobileViewport);
 document.addEventListener('focusout',()=>queueMicrotask(syncMobileViewport));
@@ -384,6 +424,7 @@ function home() {
 
 
 const fullscreenButtons=[...document.querySelectorAll('.fullscreen-toggle')];
+let changingFullscreen=false;
 function syncFullscreenControls(){
     const active=document.fullscreenElement===app;
     for(const button of fullscreenButtons){
@@ -395,12 +436,26 @@ function syncFullscreenControls(){
     }
 }
 for(const button of fullscreenButtons)button.addEventListener('click',async()=>{
+    if(changingFullscreen)return;
+    changingFullscreen=true;
     if(['playing','countdown','arrival'].includes(game.state))pauseFlight('Ajuste a tela e continue quando estiver pronto.');
+    if(game.state==='paused')$('#resume-button').disabled=true;
     try{
         if(document.fullscreenElement===app)await document.exitFullscreen();
-        else await app.requestFullscreen();
+        else if(mobileDevice&&game.state==='paused'){
+            if(!await requestFlightLandscape(app,document,screen))throw new Error('Fullscreen indisponível');
+            await settleOpeningViewport();
+            launchLandscapeGraceUntil=performance.now()+800;
+            resize();
+            if(innerHeight>innerWidth)$('#pause-message').textContent='Para jogar de lado, ative a rotação automática e vire o celular.';
+        }else await app.requestFullscreen();
     }catch{toast('Este navegador não permitiu alterar a tela cheia. Você pode continuar jogando.');}
-    syncFullscreenControls();
+    finally{
+        changingFullscreen=false;
+        $('#resume-button').disabled=graphicsBlocked;
+        if($('#pause-dialog').open&&!graphicsBlocked)$('#resume-button').focus({preventScroll:true});
+        syncFullscreenControls();
+    }
 });
 // Fullscreen promotes the app into the browser's top layer. Some desktop
 // browsers leave a modal opened before that promotion underneath the app.
@@ -510,7 +565,7 @@ function pauseFlight(message='Seu voo e seus poderes estão pausados.') {
     syncUI();
 }
 $('#pause-button').addEventListener('click', () => pauseFlight());
-$('#resume-button').addEventListener('click', () => { if(graphicsBlocked||pixiScene?.isContextLost)return; $('#pause-dialog').close(); clearInputs(); game.resume(); clock.reset(); lastTime=0; syncUI(); $('#flap-button').focus({preventScroll:true}); });
+$('#resume-button').addEventListener('click', () => { if(changingFullscreen||graphicsBlocked||pixiScene?.isContextLost)return; $('#pause-dialog').close(); clearInputs(); game.resume(); clock.reset(); lastTime=0; syncUI(); $('#flap-button').focus({preventScroll:true}); });
 $('#pause-dialog').addEventListener('cancel', event => { event.preventDefault(); $('#resume-button').click(); });
 $('#quiz-dialog').addEventListener('cancel', event => event.preventDefault());
 $('#result-dialog').addEventListener('cancel', event => { event.preventDefault(); home(); });
@@ -908,7 +963,12 @@ async function prepareGameAssets(retry=false) {
     }
     loadingGameAssets=true;assetsReady=false;
     $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
-    $('#asset-status').hidden=false;$('#asset-status').textContent='Carregando as artes da floresta…';
+    const status=$('#asset-status');
+    status.hidden=true;
+    const pendingNotice=setTimeout(()=>{
+        status.textContent='Preparando o voo…';
+        status.hidden=false;
+    },1800);
     $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
     try {
         await (retry?renderer.initializeAssets():renderer.ready);
@@ -917,9 +977,11 @@ async function prepareGameAssets(retry=false) {
         if(graphicsBlocked)$('#asset-status').textContent=graphicsWaitingMessage;
         $('#btnStart').disabled=graphicsBlocked||$('#inputPlayer').value.trim().length<3;
     } catch(error) {
-        $('#asset-status').textContent=`As artes não carregaram. Verifique a conexão e tente novamente. ${error.message}`;
+        status.hidden=false;
+        status.textContent=`As artes não carregaram. Verifique a conexão e tente novamente. ${error.message}`;
         $('#retry-assets').hidden=false;$('#retry-assets').disabled=false;
     } finally {
+        clearTimeout(pendingNotice);
         loadingGameAssets=false;updateTrainingButton();updateChapterButtons();
     }
 }

@@ -14,7 +14,8 @@ const framesOf=(frames)=>frames.map(frame=>({rect:frame.rect,anchor:frame.anchor
 
 export const ACTION_SHEET_DEFS=Object.freeze({
  'parrot-flight':grid('../public/parrot/fly/flight.webp',4,2,256),
- 'parrot-bite':grid('../public/parrot/animations/bite.webp',1,1,256),
+ 'parrot-bite':{...grid('../public/parrot/animations/bite.webp',1,1,256),
+  sha256:'6b04032ef2a834c17dbac6b7c95036c0e221a95abaaeaea0c0803be8bab9677a'},
  'parrot-impact':grid('../public/parrot/animations/impact.webp',3,2,256),
  'hawk-flight':grid('../public/hawk/fly/flight.webp',4,2,320),
  'hawk-strike':grid('../public/hawk/animations/strike.webp',2,2,320),

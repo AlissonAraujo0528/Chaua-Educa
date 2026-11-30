@@ -99,7 +99,11 @@ svg {
   max-height: 100svh;
   isolation: isolate;
   overflow: hidden;
-  background: #d6e6b0;
+  background: #d6e6b0 linear-gradient(160deg, #f0f1da, #b5ce92 48%, #315e40);
+}
+
+.app:not(.scene-visible) {
+  background: linear-gradient(180deg, rgba(240, 241, 218, 0.9098039216) 0%, rgba(240, 241, 218, 0.1333333333) 62%, transparent), url("../assets/v3/forest.webp") center center/cover no-repeat, linear-gradient(160deg, #f0f1da, #b5ce92 48%, #315e40);
 }
 
 #forest {
@@ -108,6 +112,11 @@ svg {
   width: 100%;
   height: 100%;
   z-index: -2;
+  visibility: hidden;
+}
+
+.app.scene-visible #forest {
+  visibility: visible;
 }
 
 h1, h2, h3, button, b, .brand {
@@ -3308,51 +3317,12 @@ html.mobile-device body {
     display: none;
   }
 }
-/* Keyboard: prioritize the name field and starting actions without page panning. */
-.app.mobile-device.keyboard-open:not(.in-flight) .topbar {
-  display: none;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .home h1,
-.app.mobile-device.keyboard-open:not(.in-flight) .eyebrow,
-.app.mobile-device.keyboard-open:not(.in-flight) .intro,
-.app.mobile-device.keyboard-open:not(.in-flight) .home-links,
-.app.mobile-device.keyboard-open:not(.in-flight) .home-footer {
-  display: none;
-}
-
+/* Limit the menu's scroll area to the visible space while keeping the scene and menu layout stable. */
 .app.mobile-device.keyboard-open:not(.in-flight) .home {
-  padding-top: 8px;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .home-copy {
-  display: block;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .mode-picker small {
-  display: none;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .mode-picker label {
-  min-height: 44px;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .start-card {
-  margin-top: 0;
-  padding: 6px;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .mode-picker {
-  margin: 4px 0;
-}
-
-.app.mobile-device.keyboard-open:not(.in-flight) .mode-picker legend,
-.app.mobile-device.keyboard-open:not(.in-flight) #start-training {
-  display: none;
+  max-height: var(--keyboard-menu-height, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
 }
 
 .app.mobile-device #asset-status {
@@ -4885,16 +4855,16 @@ html:has(dialog[open]), html:has(dialog[open]) body {
 }
 
 @media (orientation: portrait) and (min-width: 350px) and (max-width: 600px) and (min-height: 650px) {
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-copy {
+  .app.mobile-device:not(.in-flight) .home-copy {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 108px;
     gap: 4px 10px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-copy > .eyebrow,
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-copy > .intro {
+  .app.mobile-device:not(.in-flight) .home-copy > .eyebrow,
+  .app.mobile-device:not(.in-flight) .home-copy > .intro {
     display: none;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home h1 {
+  .app.mobile-device:not(.in-flight) .home h1 {
     grid-column: 1;
     grid-row: 1;
     font-size: 28px;
@@ -4902,26 +4872,26 @@ html:has(dialog[open]), html:has(dialog[open]) body {
     margin: 0;
     line-height: 1.06;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-preview {
+  .app.mobile-device:not(.in-flight) .home-preview {
     display: block;
     grid-column: 2;
     grid-row: 1;
     width: 108px;
     height: 106px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .start-card {
+  .app.mobile-device:not(.in-flight) .start-card {
     grid-column: 1/-1;
     margin-top: 4px;
     padding: 10px 12px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-links {
+  .app.mobile-device:not(.in-flight) .home-links {
     grid-column: 1/-1;
     margin-top: 4px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .mode-picker {
+  .app.mobile-device:not(.in-flight) .mode-picker {
     margin: 8px 0;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) #start-training {
+  .app.mobile-device:not(.in-flight) #start-training {
     margin-top: 0;
   }
 }
@@ -5238,13 +5208,13 @@ html:has(dialog[open]), html:has(dialog[open]) body {
 
 /* A single invitation, a framed character and a calm launch card on phones. */
 @media (orientation: portrait) and (min-width: 350px) and (max-width: 600px) and (min-height: 650px) {
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-copy {
+  .app.mobile-device:not(.in-flight) .home-copy {
     display: grid;
     grid-template-columns: 1fr;
     gap: 6px;
     max-width: 420px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home h1 {
+  .app.mobile-device:not(.in-flight) .home h1 {
     grid-column: 1;
     grid-row: 1;
     text-align: center;
@@ -5252,13 +5222,13 @@ html:has(dialog[open]), html:has(dialog[open]) body {
     line-height: 1.05;
     margin: 8px 0 0;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-preview {
+  .app.mobile-device:not(.in-flight) .home-preview {
     grid-column: 1;
     grid-row: 2;
     width: 100%;
     height: 104px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .start-card {
+  .app.mobile-device:not(.in-flight) .start-card {
     grid-row: 3;
     margin: 0;
     padding: 14px;
@@ -5267,39 +5237,35 @@ html:has(dialog[open]), html:has(dialog[open]) body {
     border: 1px solid #d4dfbd;
     box-shadow: 0 6px 20px rgba(33, 75, 53, 0.1254901961);
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home-links {
+  .app.mobile-device:not(.in-flight) .home-links {
     grid-row: 4;
     padding: 4px;
     margin-top: 4px;
     background: rgba(255, 253, 245, 0.9411764706);
     border-radius: 16px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .start-card > label {
+  .app.mobile-device:not(.in-flight) .start-card > label {
     font-size: 12px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .name-field {
+  .app.mobile-device:not(.in-flight) .name-field {
     border-radius: 12px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .mode-picker label {
+  .app.mobile-device:not(.in-flight) .mode-picker label {
     min-height: 58px;
     background: #f7f8ee;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .mode-picker label:has(input:checked) {
+  .app.mobile-device:not(.in-flight) .mode-picker label:has(input:checked) {
     background: #e7efda;
     border-color: #5d8047;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) .home .start-button {
+  .app.mobile-device:not(.in-flight) .home .start-button {
     border-radius: 12px;
     min-height: 48px;
   }
-  .app.mobile-device:not(.in-flight):not(.keyboard-open) #start-training {
+  .app.mobile-device:not(.in-flight) #start-training {
     font-size: 12px;
   }
 }
-.app.mobile-device.keyboard-open:not(.in-flight) .home-preview {
-  display: none;
-}
-
 .app.mobile-device:not(.in-flight) .top-actions {
   gap: 4px;
 }

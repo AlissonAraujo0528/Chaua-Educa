@@ -13,20 +13,22 @@ const {chromium}=require('playwright');
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
    window.orientationTrace=[];
+   window.landscapeAllowed=false;
    let fullscreen=null;
    Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>fullscreen});
    Element.prototype.requestFullscreen=function(){
     window.orientationTrace.push('fullscreen');
     fullscreen=this;
+    document.dispatchEvent(new Event('fullscreenchange'));
     return Promise.resolve();
    };
    document.exitFullscreen=()=>{
-    window.orientationTrace.push('exit');fullscreen=null;return Promise.resolve();
+    window.orientationTrace.push('exit');fullscreen=null;document.dispatchEvent(new Event('fullscreenchange'));return Promise.resolve();
    };
    Object.defineProperty(screen,'orientation',{configurable:true,value:{
     lock:async orientation=>{
      window.orientationTrace.push('lock:'+orientation);
-     throw Error('simulated unsupported orientation lock');
+     if(!window.landscapeAllowed)throw Error('simulated unsupported orientation lock');
     },
     unlock:()=>window.orientationTrace.push('unlock')
    }});
@@ -43,13 +45,24 @@ const {chromium}=require('playwright');
   assert.deepEqual(flight.trace,['fullscreen','lock:landscape']);
   assert.match(flight.toast,/rota[cç][aã]o autom[aá]tica/);
   assert.ok(flight.hint.includes('virar o celular'));
+  // Re-enter fullscreen using the pause flow in the same flight.
+  await page.evaluate(async()=>{const {game}=await import('/js/script.js');game.score=37;window.landscapeAllowed=true;});
+  await page.locator('#hud .fullscreen-toggle').click();
+  await page.locator('#pause-dialog .fullscreen-toggle').click();
+  await page.waitForFunction(()=>window.orientationTrace.filter(s=>s==='lock:landscape').length===2);
+  await page.setViewportSize({width:844,height:390});
+  const paused=await page.evaluate(async()=>{const {game}=await import('/js/script.js');return [game.state,game.score];});
+  assert.deepEqual(paused,['paused',37]);
+  await page.locator('#resume-button').click();
+  const resumed=await page.evaluate(async()=>{const {game}=await import('/js/script.js');return [game.state,game.score,innerWidth>innerHeight];});
+  assert.deepEqual(resumed,['countdown',37,true]);
   // Simulate the home action even though the top bar is hidden in flight.
   await page.evaluate(()=>document.querySelector('.brand').click());
   await page.waitForFunction(()=>!document.querySelector('#app').classList.contains('in-flight'));
   const trace=await page.evaluate(()=>window.orientationTrace);
-  assert.deepEqual(trace,['fullscreen','lock:landscape','unlock','exit']);
+  assert.deepEqual(trace,['fullscreen','lock:landscape','exit','fullscreen','lock:landscape','unlock','exit']);
   assert.deepEqual(errors,[]);
-  console.log('PASS mobile landscape attempt, denied-lock fallback and exit from fullscreen');
+  console.log('PASS denied landscape lock, mobile fullscreen re-entry, preserved score and landscape resume');
   await context.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
