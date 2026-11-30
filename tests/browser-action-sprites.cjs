@@ -42,6 +42,21 @@ const fs=require('node:fs'),path=require('node:path');
    stage.finishFrame();
    const impactPass=extractRGBA(1100,720);
    for(let i=3;i<impactPass.length;i+=4)if(impactPass[i]>25)painted++;
+   const opaqueWidth=(image,sx)=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(image,sx,0,256,256,0,0,256,256);
+    const {data}=ctx.getImageData(0,0,256,256);
+    let left=256,right=-1;
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++)if(data[(y*256+x)*4+3]>128){
+     left=Math.min(left,x);right=Math.max(right,x);
+    }
+    return right-left+1;
+   };
+   const {actionSheets}=await import('/js/action-sheets.mjs');
+   const biteWidth=opaqueWidth(actionSheets.get('parrot-bite'),0);
+   const glideWidth=opaqueWidth(actionSheets.get('parrot-flight'),3*256);
+   if(Math.abs(biteWidth-glideWidth)>4)throw Error(`Bite scale jumps: ${biteWidth} vs. ${glideWidth} pixels`);
    return {ready,a2:a2.isSnakeA2Ready(),obsolete,keys:keys.length,painted};
   });
   assert.equal(result.ready,true,'Genuine bird/hawk sheets missing');

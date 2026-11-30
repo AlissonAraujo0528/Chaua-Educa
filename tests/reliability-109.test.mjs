@@ -38,7 +38,7 @@ test('invalid dimensions and decoder rejection cannot publish an image',async()=
 test('failed action batches do not leak late successes; coalesced retry loads the complete art',async()=>{
  const {preloadActionSheets,hasActionSheet,ACTION_SHEET_DEFS}=await import('../Chaua-Educa-main/js/action-sheets.mjs?reliability109');
  let first=true;const late=[];globalThis.Image=class{
-  set src(v){if(!v)return;const [key,def]=Object.entries(ACTION_SHEET_DEFS).find(([,d])=>v.endsWith(d.path.slice(2)));this.naturalWidth=def.columns*def.cell;this.naturalHeight=def.rows*def.cell;
+  set src(v){if(!v)return;const [key,def]=Object.entries(ACTION_SHEET_DEFS).find(([,d])=>new URL(v).pathname.endsWith(d.path.slice(2)));this.naturalWidth=def.columns*def.cell;this.naturalHeight=def.rows*def.cell;
    if(first){if(key==='hawk-flight')queueMicrotask(()=>this.onerror?.());else late.push(()=>this.onload?.());}else queueMicrotask(()=>this.onload?.());}
  };
  const a=preloadActionSheets();assert.equal(a,preloadActionSheets());await assert.rejects(a,/hawk-flight/);
