@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+
+- Remove as chamas do turbo e as setas de aviso de ataques.
+- Reduz os flocos em voo e usa neve pré-composta que se acumula a partir das superfícies dos troncos.
+- Faz as folhas responderem às rajadas e o pó de neve desprendido cair com aceleração.
+
 ## 1.1.2
 
 - Substitui os textos dos ataques por indicadores direcionais e reduz as mensagens durante o voo.

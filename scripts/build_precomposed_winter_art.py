@@ -2,10 +2,11 @@
 """Bake and pack only the visible caps from the approved tree and snow art."""
 import hashlib
 import json
-import math
 from pathlib import Path
 
-from PIL import Image, ImageChops
+import numpy as np
+from PIL import Image
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "Chaua-Educa-main"
@@ -21,20 +22,49 @@ def rgba(path):
         return image.convert("RGBA")
 
 
-def reveal_mask(size, level, variant):
-    """A connected, lightly feathered snow edge that grows monotonically."""
-    width, height = size
-    progress = level / (LEVELS - 1)
-    mask = Image.new("L", size)
-    for x in range(width):
-        u = x / max(1, width - 1)
-        phase = variant * 1.41
-        delay = .09 + .045 * math.sin(u * 9 + phase) + .025 * math.sin(u * 23 + phase)
-        reach = (max(0, progress - delay) / (1 - delay)) ** .86
-        edge = height * min(1, reach)
-        for y in range(min(height, math.ceil(edge + 1))):
-            mask.putpixel((x, y), round(255 * min(1, max(0, (edge - y) / 1.5))))
-    return mask
+def accumulation_map(base, snow, kind, variant):
+    """Time of deposition at every pixel of the authored snow, starting from contact."""
+    wood = np.asarray(base)
+    art = np.asarray(snow)
+    opaque = wood[:, :, 3] > 110
+    if kind == "special":
+        # The special sheet contains complete painted trunks. Extract only
+        # bright, neutral/cold pixels that differ from the original wood.
+        r, g, b, alpha = np.moveaxis(art.astype(np.int16), -1, 0)
+        changed = np.abs(art.astype(np.int16) - wood.astype(np.int16)).max(axis=2) > 25
+        coating = (alpha > 32) & changed & (r > 140) & (g >= r - 3) & (b >= r + 4)
+        coating = ndimage.binary_fill_holes(coating)
+    else:
+        coating = art[:, :, 3] > 30
+    labels, count = ndimage.label(coating)
+    supported = opaque & ~ndimage.shift(opaque, (1, 0), order=0, prefilter=False)
+    surface_distance = ndimage.distance_transform_edt(~supported)
+    arrival = np.ones(opaque.shape, dtype=float)
+    for label in range(1, count + 1):
+        y, x = np.nonzero(labels == label)
+        if len(x) < 8:
+            continue
+        support = surface_distance[y, x]
+        # Deposit on the top-facing side or just inside the contact seam.
+        # A few separate seed points produce irregular patches that join later.
+        candidates = support <= support.min() + 3
+        if support.min() > 12:
+            continue
+        band_y, band_x = y[candidates], x[candidates]
+        breadth = np.ptp(x) + 1
+        depth = np.ptp(y) + 1
+        centers = (.24, .52, .76) if breadth >= 85 else (.53,)
+        spread = np.full(len(x), np.inf)
+        for i, center in enumerate(centers):
+            target_x = x.min() + breadth * (center + .037 * np.sin(variant + i * 2))
+            seed = np.argmin(np.abs(band_x-target_x) + surface_distance[band_y, band_x]*.7)
+            dx = (x-band_x[seed]) / max(8, breadth * .40)
+            dy = (y-band_y[seed]) / max(4, depth * .56)
+            spread = np.minimum(spread, np.hypot(dx, dy) + i * .085)
+        irregularity = .025*np.sin(x*.116+y*.195) + .014*np.sin(x*.28-y*.13+variant)
+        delay = .045 if kind != "upper" else .105
+        arrival[y, x] = np.clip(delay + .55*spread + .07*np.clip(support/25,0,1) + irregularity, .01, .95)
+    return arrival
 
 
 def source_caps():
@@ -61,14 +91,24 @@ def source_caps():
     return out
 
 
-def bake(base, snow, kind, level, variant):
+def bake(base, snow, kind, level, arrival):
     if level == LEVELS - 1:
         return snow  # Only special caps need a packed final frame.
-    mask = reveal_mask(base.size, level, variant)
+    progress = level / (LEVELS - 1)
+    edge = np.clip((progress-arrival)/.072 + .5, 0, 1)
+    # Fine, deterministic changes in opacity suggest powder at the edge.
+    y, x = np.indices(edge.shape)
+    grain = .94 + .06*np.sin(x*2.49+y*1.71)
+    edge *= 1-(1-grain)*(1-edge)
+    if level >= 12:
+        # Finish the transition to the existing full winter art, including
+        # its antialiased edge pixels, before the final atlas takes over.
+        edge = np.maximum(edge, ((level-11)/4) ** 2)
+    mask = Image.fromarray(np.uint8(np.rint(edge*255)))
     if kind == "special":
         return Image.composite(snow, base, mask)
     coating = snow.copy()
-    coating.putalpha(ImageChops.multiply(snow.getchannel("A"), mask))
+    coating.putalpha(Image.fromarray(np.uint8(np.rint(np.asarray(snow.getchannel("A"))*edge))))
     return Image.alpha_composite(base, coating)
 
 
@@ -93,19 +133,21 @@ def pack_rows(rows):
 def save_webp(image, path):
     # Preserve the authored silhouette exactly. High quality WebP keeps
     # the color detail while making the production download practical.
-    image.save(path, quality=94, method=6, alpha_quality=100, exact=True)
+    image.save(path, quality=94, method=4, alpha_quality=100, exact=True)
     assert rgba(path).getchannel("A").tobytes() == image.getchannel("A").tobytes()
 
 
 def main():
     OUT.mkdir(exist_ok=True)
     sources = source_caps()
+    fields = {kind: [accumulation_map(*art, kind, i) for i, art in enumerate(variants)]
+              for kind, variants in sources.items()}
     baked = {kind: [None] * LEVELS for kind in FAMILIES}
     for level in range(1, LEVELS):
         for kind, variants in sources.items():
             if level == LEVELS - 1 and kind != "special":
                 continue
-            baked[kind][level] = [bake(*art, kind, level, i) for i, art in enumerate(variants)]
+            baked[kind][level] = [bake(*art, kind, level, fields[kind][i]) for i, art in enumerate(variants)]
 
     frames = {kind: [None] * LEVELS for kind in FAMILIES}
     pages = []

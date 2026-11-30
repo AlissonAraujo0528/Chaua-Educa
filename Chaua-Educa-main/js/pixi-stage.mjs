@@ -22,7 +22,6 @@ import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
 import {birdAnimation, hawkAnimation} from './animation.mjs';
 import {hawkAngle} from './collision.mjs';
 import {predictedHawkY} from './animals.mjs';
-import {flightWarnings} from './flight-warnings.mjs';
 import {HAWK_ART} from './hawk-geometry.mjs';
 import {summerSunAmount, treeBend, winterAmount} from './living-motion.mjs';
 import {impactPose} from './motion.mjs';
@@ -288,7 +287,6 @@ export class PixiStage {
   this.worldActorsInner.addChild(this.refugeView);
 
   this.birdHolder = new Container();
-  this.birdTurboGfx = new Graphics();
   this.birdPair = createActorPair(this.birdHolder);
   this.birdBlinkHolder = new Container();
   this.birdBlinkEye = new Sprite();
@@ -300,7 +298,6 @@ export class PixiStage {
   this.birdReactionSp1 = new Sprite();
   this.birdReactionSp2 = new Sprite();
   this.birdHolder.addChild(
-   this.birdTurboGfx,
    this.birdBlinkHolder,
    this.birdFxGfx,
    this.birdReactionNote.container,
@@ -333,20 +330,6 @@ export class PixiStage {
   this.fgLightningGfx = new Graphics();
   this.fgLightningGfx.blendMode = 'screen';
   root.addChild(this.fgLightningGfx);
-
-  this.warningsContainer = new Container();
-  root.addChild(this.warningsContainer);
-  this.warningsPool = new FixedNodePool(this.warningsContainer, () => {
-   const container = new Container();
-   const box = new Graphics();
-   const arrow = new Graphics();
-   arrow.position.set(12, 12);
-   arrow.moveTo(3,-5).lineTo(-3,0).lineTo(3,5)
-    .stroke({color:'#fff4db',width:2.3,cap:'round',join:'round'});
-   container.addChild(box, arrow);
-   container._slot = { container, box, arrow, _renderedKey: '' };
-   return container;
-  }, 8);
 
   this.victoryLeavesContainer = new Container();
   root.addChild(this.victoryLeavesContainer);
@@ -385,7 +368,6 @@ export class PixiStage {
    this.pickupTextPool,
    this.gameplaySpritePool,
    this.popupsPool,
-   this.warningsPool,
    this.victoryLeavesPool
   ];
  }
@@ -1264,7 +1246,6 @@ export class PixiStage {
   if (!images.has('chaua-atlas')) { holder.visible = false; return; }
   holder.visible = true;
   if (!forHome) {
-   if (holder === this.birdHolder) this.birdTurboGfx.visible = false;
    fxGfx.visible = false;
    sparkle1.visible = false;
    sparkle2.visible = false;
@@ -1290,11 +1271,6 @@ export class PixiStage {
   }
   holder.position.set(bx, by);
   holder.rotation = rot;
-
-  if (!forHome && turbo && !perched && !reduced) {
-   this.birdTurboGfx.visible = true;
-   this.drawTurboFlames(this.birdTurboGfx, size, time);
-  }
 
   const action = parrotAction(props);
   let drewAction = false;
@@ -1482,32 +1458,6 @@ export class PixiStage {
   }
  }
 
- drawTurboFlames(g, size, t) {
-  g.clear();
-  const stops = [
-   [[0, '#ff3700ee'], [.6, '#ff8000cc'], [1, '#ff370000']],
-   [[0, '#ffbb00ee'], [.5, '#ffe600cc'], [1, '#ff800000']],
-   [[0, '#ffffff'], [.4, '#ffffaacc'], [1, '#ffea0000']]
-  ];
-  const tailX = -size * 0.44, tailY = size * 0.06;
-  for (let f = 0; f < 3; f++) {
-   const angle = 0.08 * (f - 1) + Math.sin(t * 30 + f) * 0.06;
-   const len = size * 0.46 + Math.sin(t * 40 + f * 2) * (size * 0.15);
-   const w = size * 0.10 - f * (size * 0.02);
-   const tex = this.textures.linearGradient(`turbo:${f}`, stops[f], 64, false);
-   g.save();
-   g.translateTransform(tailX, tailY);
-   g.rotateTransform(angle);
-   g.beginPath()
-    .moveTo(2, -w * 0.6)
-    .quadraticCurveTo(-0.5 * len, -w, -len, 0)
-    .quadraticCurveTo(-0.5 * len, w, 2, w * 0.6)
-    .closePath()
-    .fill({ texture: tex, matrix: new Matrix(-len / 64, 0, 0, w * 2, 0, -w) });
-   g.restore();
-  }
- }
-
  renderHome(width, height, dpr, time, reduced, options = {}) {
   this.beginFrame(width, height, dpr);
   const mobile = width <= 700;
@@ -1589,16 +1539,16 @@ export class PixiStage {
   const winterDisplayStage = this._winterStageStream?.update(this.streamSink, snow);
   const wet = game.surfaceWeather?.wet ?? rain;
   const winter = winterAmount(game);
+  const gust = flightGust(game.distance,game.mode,game.tutorial);
   const weatherMotion = (options.weatherMotion || this.weatherMotion).advance(sceneTime, {
-   wind, storm, speed: game.speed || 250, seed: `${game.seed}:${game.tutorial ? 'training' : 'flight'}`
+   wind, storm, gust, speed: game.speed || 250, seed: `${game.seed}:${game.tutorial ? 'training' : 'flight'}`
   });
 
   const bgAt = probe ? probe.begin('render.background') : 0;
   this.drawBackground(
    sceneTime, game.distance, game.stage, false, reduced,
    reduced ? 1 : Math.min(1, game.stageAge / 4),
-   rain, storm, fog, wind, game.tutorial ? null : game, game.speed || 250, weatherMotion, decoration,
-   flightGust(game.distance,game.mode,game.tutorial)
+   rain, storm, fog, wind, game.tutorial ? null : game, game.speed || 250, weatherMotion, decoration, gust
   );
   if (probe) probe.end('render.background', bgAt);
 
@@ -1655,7 +1605,8 @@ export class PixiStage {
   const renderBounds = this.renderBoundsScratch;
   renderBounds.top = view.worldTop - (view.y + Math.abs(shakeY) + 64) / s;
   renderBounds.bottom = view.worldTop + (height - view.y + Math.abs(shakeY) + 64) / s;
-  renderBounds.winter = winter; renderBounds.wind = wind; renderBounds.rain = rain;
+  renderBounds.winter = winter; renderBounds.wind = wind;
+  renderBounds.gust = gust; renderBounds.rain = rain;
 
   const treesAt = probe && probe.deep ? probe.begin('render.trees') : 0;
   for (let i = 0; i < game.entities.length; i++) {
@@ -1946,23 +1897,6 @@ export class PixiStage {
    this.fgLightningGfx.clear().rect(0, 0, width, height).fill({ color: '#d9eaff', alpha: Math.min(.66, fgFlash * .56) });
   }
 
-  const { boxes } = flightWarnings(game, view, reduced, shakeX, shakeY);
-  for (const box of boxes) {
-   const slot = this.warningsPool.acquire()._slot;
-   slot.container.position.set(box.x, box.y);
-   const key = `${box.type}:${box.w}:${box.h}`;
-   if (slot._renderedKey !== key) {
-    slot._renderedKey = key;
-    const fill = box.type==='hawk' ? '#764b30' : '#4a6040';
-    slot.box.clear().roundRect(.7,.7,box.w-1.4,box.h-1.4,8)
-     .fill(fill).stroke({color:'#fff4db',width:1.2});
-   }
-   // Show the approach direction and keep snake warnings beside the obstacle.
-   slot.arrow.rotation = box.type==='snake' ? Math.PI/2 :
-    box.entity.dive || box.entity.attackKind==='mergulho' ? -Math.PI/4 :
-     box.entity.ascent || box.entity.attackKind==='rasante' ? Math.PI/4 : 0;
-  }
-
   if (game.state === 'ended' && game.won) {
    const count = low ? 12 : 32;
    const t = reduced ? 0 : visualTime * 25;
@@ -2003,7 +1937,7 @@ export class PixiStage {
     this.renderVariantSide(sideView, winterDisplayStage, {
      x, y, upper, kind: e.fragileKind, breakAge: broken ? e.breakFx.age : undefined, snow, rain, visibleReach
     });
-    if (!broken && snow > .15) drawSnowContact(this.snowSink, x, upper ? y + 4 : y - 18, snow, time, e.id || 0, reduced, low, upper);
+    if (!broken && snow > .15) drawSnowContact(this.snowSink, x, upper ? y + 4 : y - 2, snow, time, e.id || 0, reduced, low, upper, wind, renderBounds?.gust);
     continue;
    }
    if (broken) { sideView.visible = false; continue; }
@@ -2016,7 +1950,7 @@ export class PixiStage {
      x, y, upper, width: TREE_WIDTH, length: visibleReach, variant: !upper && e.variant === 'branch' ? 3 : variant, snow, rain, lean
     });
    }
-   if (snow > .15) drawSnowContact(this.snowSink, x, upper ? y + 4 : y - 18, snow, time, e.id || 0, reduced, low, upper);
+   if (snow > .15) drawSnowContact(this.snowSink, x, upper ? y + 4 : y - 2, snow, time, e.id || 0, reduced, low, upper, wind, renderBounds?.gust);
    if (rain > .03 && !reduced) drawSurfaceRainImpacts(this.rainSink, x, upper ? y + 3 : y - 3, rain, time, e.id || 0, low, reduced);
    if (!upper && e.snake) this.drawSnake(this.snakePool.acquire(), e, reduced, snow, time, low, winter, animalWeather);
   }

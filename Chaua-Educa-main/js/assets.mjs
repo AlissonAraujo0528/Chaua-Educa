@@ -15,9 +15,10 @@ export const STARTUP_ASSET_KEYS=Object.freeze([
 export const images=new Map();
 
 export function loadCatalogAsset(key,representation='bitmap',errorLabel=`Não foi possível carregar ${key}`){
- const {path,width,height}=ASSET_CATALOG[key];
- const url=new URL(path,import.meta.url).href;
- return loadImage(url,{width,height,representation,errorMessage:`${errorLabel}: ${url}`});
+ const {path,width,height,sha256}=ASSET_CATALOG[key];
+ const url=new URL(path,import.meta.url);
+ if(key.startsWith('winter-caps-')&&sha256)url.searchParams.set('v',sha256.slice(0,12));
+ return loadImage(url.href,{width,height,representation,errorMessage:`${errorLabel}: ${url}`});
 }
 
 let pending;

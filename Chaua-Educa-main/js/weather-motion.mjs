@@ -2,10 +2,15 @@
 // new wind/speed by the entire flight age teleports particles at transitions.
 const finite=(n,fallback=0)=>Number.isFinite(n)?n:fallback;
 export class WeatherMotion {
- constructor(){this.time=null;this.seed=null;this.previous=null;this.travel={wind:0,storm:0,speed:0};}
- advance(time,{wind=0,storm=0,speed=250,seed=0}={}){
+ constructor(){this.time=null;this.seed=null;this.previous=null;this.travel={wind:0,storm:0,speed:0,leafDrift:0,leafFall:0,leafTurn:0};}
+ advance(time,{wind=0,storm=0,gust=0,speed=250,seed=0}={}){
   time=Math.max(0,finite(time));
-  const next={wind:finite(wind),storm:finite(storm),speed:finite(speed,250)};
+  wind=finite(wind);
+  // The strong route gust is shared with the bird. Ambient eddies keep
+  // decorative leaves responsive even when a climate is selected manually.
+  gust=finite(gust)+wind*(Math.sin(time*.83)*.42+Math.sin(time*1.91)*.17);
+  const next={wind,storm:finite(storm),speed:finite(speed,250),
+   leafDrift:gust*28,leafFall:gust*39,leafTurn:gust*2.4};
   const dt=this.time===null?0:time-this.time;
   // A discontinuous seek/replay starts a reproducible static scene. A pause
   // (same time) never advances particles, even if controls change meanwhile.

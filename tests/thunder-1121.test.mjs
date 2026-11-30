@@ -133,8 +133,7 @@ test('storm illumination covers the entire flight with Pixi screen blend and cor
  const children=stage.root.children;
  const rainIdx=children.indexOf(stage.fgRainLayer.container);
  const flashIdx=children.indexOf(stage.fgLightningGfx);
- const warnIdx=children.indexOf(stage.warningsContainer);
- assert.ok(rainIdx>=0&&rainIdx<flashIdx&&flashIdx<warnIdx);
+ assert.ok(rainIdx>=0&&rainIdx<flashIdx);
  assert.equal(stage.fgLightningGfx.blendMode,'screen');
  const {Game}=await import('../Chaua-Educa-main/js/engine.mjs');
  const g=new Game({seed:104});g.state='playing';g.sceneTime=time;g.elapsed=time;
