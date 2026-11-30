@@ -3,6 +3,7 @@ import {warningPosition,snakeWarningPosition} from './viewport.mjs';
 import {snakeA2SpriteRect} from './snake-a2.mjs';
 import {predictedHawkY} from './animals.mjs';
 
+const MARKER_SIZE=24;
 const ACTIVE_SNAKE_PHASES = new Set(['warning','windup','striking']);
 
 function hasActiveThreat(entities, playerX) {
@@ -34,12 +35,12 @@ export function flightWarnings(game,view,reduced=false,shakeX=0,shakeY=0){
   if(e.kind==='wood'&&e.snake){
    protect(snakeA2SpriteRect(e,reduced));
    if(ACTIVE_SNAKE_PHASES.has(e.snake.phase))
-    notices.push({...snakeWarningPosition(view,e),w:160,h:26,type:'snake',entity:e});
+    notices.push({...snakeWarningPosition(view,e,MARKER_SIZE),w:MARKER_SIZE,h:MARKER_SIZE,type:'snake',entity:e});
   }else if(e.kind==='hawk'&&!e.harmless&&e.x>game.x+100){
    // Protect the visible bird, including authored wing/dive poses.
    if(!(e.warning>0))protect({x:e.x-170,y:e.y-170,w:340,h:340});
    const predictedY=Number.isFinite(e.startX)&&Number.isFinite(e.targetX)?predictedHawkY(e,game.x):e.y;
-   notices.push({...warningPosition(view,predictedY),w:116,h:38,type:'hawk',entity:e});
+   notices.push({...warningPosition(view,predictedY,MARKER_SIZE,MARKER_SIZE),w:MARKER_SIZE,h:MARKER_SIZE,type:'hawk',entity:e});
   }
  }
  return {boxes:placeWarnings(notices,view,protectedRegions),protectedRegions};

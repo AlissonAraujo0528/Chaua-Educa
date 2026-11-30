@@ -97,6 +97,15 @@ export function physicsWind(distance,mode,tutorial=false){
     return Math.max(gust,storm);
 }
 
+// Signed vertical gust from the route, independent of the display preset.
+export function flightGust(distance,mode,tutorial=false){
+    const envelope=physicsWind(distance,mode,tutorial);
+    if(!envelope)return 0;
+    const travel=journeyReferenceDistance(distance,mode);
+    const phase=travel*Math.PI/700;
+    return envelope*(Math.sin(phase)*.75+Math.sin(phase*2.3)*.25);
+}
+
 export function journeyWind(distance, mode, tutorial = false) {
     if (weatherOverride === 'autumn') return 0.75;
     if (weatherOverride === 'storm') return 0.85;
@@ -242,11 +251,13 @@ export function drawForegroundRain(context,width,height,time,rain,reduced,lowDet
 
 // A few long gusts remain legible against both green foliage and white winter
 // mountains. Two batched strokes, bounded particle count, active scene clock.
-export function drawWindGusts(c,w,h,time,wind,low=false,reduced=false,motion=null){
+export function drawWindGusts(c,w,h,time,wind,low=false,reduced=false,motion=null,gust=0){
  if(wind<=.01||reduced||w<=0||h<=0)return;
  if(c?.isPixiSink!==true||typeof c.emitVfx!=='function')return;
  const count=low?3:7;
  const sway=Math.sin(time*1.7)**2;
+ wind=Math.max(wind,Math.abs(gust));
+ const angle=-gust*.34;
  const aOuter=wind*(.25+.09*sway),aInner=wind*(.49+.12*sway);
  const posY=rainScratch;
  for(let i=0;i<count;i++){
@@ -256,6 +267,6 @@ export function drawWindGusts(c,w,h,time,wind,low=false,reduced=false,motion=nul
   const slot=posY[i]||(posY[i]={});
   slot.x=x-length*1.071;slot.y=y-20;slot.w=length*1.143;slot.h=40;
  }
- for(let i=0;i<count;i++){const s=posY[i];c.emitVfx('gusts',0,0,320,80,s.x,s.y,s.w,s.h,aOuter);}
- for(let i=0;i<count;i++){const s=posY[i];c.emitVfx('gusts',0,80,320,80,s.x,s.y,s.w,s.h,aInner);}
+ for(let i=0;i<count;i++){const s=posY[i];c.emitVfx('gusts',0,0,320,80,s.x,s.y,s.w,s.h,aOuter,angle);}
+ for(let i=0;i<count;i++){const s=posY[i];c.emitVfx('gusts',0,80,320,80,s.x,s.y,s.w,s.h,aInner,angle);}
 }

@@ -49,15 +49,15 @@ export function advanceFlightCamera(view,playerY,previous,dt,reduced=false){
     return clamp(Math.max(playerY-view.worldHeight+margin,
         Math.min(top,playerY-margin)),0,maximum);
 }
-export function warningPosition(view,worldY){
+export function warningPosition(view,worldY,w=108,h=36){
     const yy=(worldY-(view.worldTop||0))*view.scale;
-    return {x:view.x+view.w-112,
-        y:clamp(view.y+yy-18,view.y+4,view.y+view.h-40)};
+    return {x:view.x+view.w-w-4,
+        y:clamp(view.y+yy-h/2,view.y+4,view.y+view.h-h-4)};
 }
 
 // A2 is the only snake. Warning clearance follows its official silhouette.
-export function snakeWarningPosition(view,wood){
+export function snakeWarningPosition(view,wood,size=60){
     const clearance=245;
-    return {x:view.x+(wood.x-view.worldLeft)*view.scale-30,
+    return {x:view.x+(wood.x-view.worldLeft)*view.scale-size/2,
         y:view.y+(wood.bottom-clearance-(view.worldTop||0))*view.scale};
 }

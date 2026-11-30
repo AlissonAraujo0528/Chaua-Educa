@@ -5,7 +5,7 @@ const clamp01=v=>Math.min(1,Math.max(0,Number.isFinite(v)?v:0));
 const wrap=(v,span)=>((v%span)+span)%span;
 
 // Far and mid-distance snow are drawn beneath the animals. Near-camera flakes
-// are sparse and do not compete with fruits, HUD, warning labels or predators.
+// are sparse and do not compete with fruits, HUD, warning markers or predators.
 const FOREGROUND_LAYERS_NORMAL = Object.freeze([{depth: 1, count: 18}]);
 const FOREGROUND_LAYERS_LOW = Object.freeze([{depth: 1, count: 6}]);
 const BACKGROUND_LAYERS_NORMAL = Object.freeze([{depth: .32, count: 48}, {depth: .68, count: 56}]);
@@ -21,12 +21,13 @@ export function drawSnowfall(c,w,h,time,intensity,reduced=false,low=false,wind=0
   const alpha=Math.min(.96,amount*(foreground?.90:.70+depth*.25));
   for(let i=0;i<count;i++){
    const seed=(i+1)*137.71+depth*191.43;
-   const velocity=(28+depth*74+(i%5)*7);
+   const velocity=13+depth*28+(i%5)*3;
    const y=wrap(seed*17.31+time*velocity,h+60)-30;
    const sway=Math.sin(time*(.54+depth*.42)+seed)*((1-depth)*12+4);
    const x=wrap(seed*29.17+(motion?.wind??time*wind)*21+time*depth*4+sway,w+60)-30;
-   const radius=(foreground?1.45:.95)+depth*(foreground?1.65:1.5)+(i%3)*.12;
-   c.emitSnowFlake(0,x,y,radius*3.2,alpha,foreground);
+   const size=(foreground?12:3.5+depth*7)+(i%4)*.85;
+   const rotation=seed+time*((i%2===0?1:-1)*(.22+depth*.15));
+   c.emitSnowFlake((i+(foreground?1:0))%3,x,y,size,alpha,foreground,rotation);
   }
  }
 }

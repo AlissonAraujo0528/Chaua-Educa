@@ -20,7 +20,6 @@ import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
 import {parrotAction, ACTION_TIMINGS} from './action-states.mjs';
 import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
 import {birdAnimation, hawkAnimation} from './animation.mjs';
-import {snakeAttack, HAWK_ATTACKS} from './attack-patterns.mjs';
 import {hawkAngle} from './collision.mjs';
 import {predictedHawkY} from './animals.mjs';
 import {flightWarnings} from './flight-warnings.mjs';
@@ -34,7 +33,7 @@ import {snakePlacement, snakeA2Pose, snakeA2ArtScale, snakeA2NeedsMirror, snakeA
 import {surfaceSnow} from './surface-weather.mjs';
 import {TREE_CELL, TREE_CAP_Y, TREE_CORE_WIDTH, TREE_VARIANT_INDEX, TREE_SPLICES, resolveWinterCapArt, maybePrefetchFirstWinterStage, winterStageCacheMetrics} from './tree-art.mjs';
 import {advanceFlightCamera, flightViewport} from './viewport.mjs';
-import {journeyRain, journeyStorm, journeyWind, journeyFog, lightningFlashStrength, drawJourneyRain, drawForegroundRain, drawSurfaceRainImpacts, drawWindGusts} from './weather.mjs';
+import {journeyRain, journeyStorm, journeyWind, flightGust, journeyFog, lightningFlashStrength, drawJourneyRain, drawForegroundRain, drawSurfaceRainImpacts, drawWindGusts} from './weather.mjs';
 import {lightningStrikeAt} from './lightning.mjs';
 import {TreeDrips} from './weather-art.mjs';
 import {WeatherMotion} from './weather-motion.mjs';
@@ -340,10 +339,12 @@ export class PixiStage {
   this.warningsPool = new FixedNodePool(this.warningsContainer, () => {
    const container = new Container();
    const box = new Graphics();
-   const title = new BitmapText({ text: '', style: { fontFamily: 'ChauaNunito', fontSize: 12, fill: 0x49372c } });
-   const sub = new BitmapText({ text: '', style: { fontFamily: 'ChauaNunito', fontSize: 11, fill: 0x49372c } });
-   container.addChild(box, title, sub);
-   container._slot = { container, box, title, sub, _renderedKey: '' };
+   const arrow = new Graphics();
+   arrow.position.set(12, 12);
+   arrow.moveTo(3,-5).lineTo(-3,0).lineTo(3,5)
+    .stroke({color:'#fff4db',width:2.3,cap:'round',join:'round'});
+   container.addChild(box, arrow);
+   container._slot = { container, box, arrow, _renderedKey: '' };
    return container;
   }, 8);
 
@@ -393,7 +394,7 @@ export class PixiStage {
   const stage = this;
   this.snowSink = {
    isPixiSink: true,
-   emitSnowFlake(cell, x, y, size, alpha, mode) {
+   emitSnowFlake(cell, x, y, size, alpha, mode, rotation = 0) {
     const tex = stage.textures.snowCellFrame(cell);
     const layer = mode === true
      ? stage.fgSnowLayer
@@ -403,14 +404,14 @@ export class PixiStage {
        ? stage.actorSnowLayer
        : stage.bgSnowLayer;
     const s = size / 16;
-    layer.emit(tex, x - size * 0.5, y - size * 0.5, s, s, 0, alpha, 0xffffff, 0, 0);
+    layer.emit(tex, x, y, s, s, rotation, alpha, 0xffffff, 0.5, 0.5);
    }
   };
 
   this.seasonSink = {
    isPixiSink: true,
-   emitSnowFlake(cell, x, y, size, alpha, mode) {
-    stage.snowSink.emitSnowFlake(cell, x, y, size, alpha, mode);
+   emitSnowFlake(cell, x, y, size, alpha, mode, rotation = 0) {
+    stage.snowSink.emitSnowFlake(cell, x, y, size, alpha, mode, rotation);
    },
    emitSeasonSprite(atlas, sx, sy, sw, sh, x, y, scaleX, scaleY, rotation, alpha) {
     const tex = stage.textures.frame(atlas, sx, sy, sw, sh);
@@ -429,7 +430,7 @@ export class PixiStage {
     const inv = 1 / sheet.scale;
     layer.emit(tex, x - sheet.ox, y - sheet.oy, inv, inv, 0, alpha, 0xffffff, 0, 0);
    },
-   emitVfx(kind, sx, sy, sw, sh, dx, dy, dw, dh, alpha) {
+   emitVfx(kind, sx, sy, sw, sh, dx, dy, dw, dh, alpha, rotation = 0) {
     if (kind === 'ripples') {
      const sheet = stage.textures.vfxRipplesSheet();
      const tex = stage.textures.frame(sheet, sx, sy, sw, sh);
@@ -442,11 +443,12 @@ export class PixiStage {
      const sheet = stage.textures.vfxGustsSheet();
      const sp = stage.windGustPool.acquire();
      sp.texture = stage.textures.frame(sheet, sx, sy, sw, sh);
-     sp.position.set(dx, dy);
+     sp.anchor.set(.5);
+     sp.position.set(dx+dw/2, dy+dh/2);
      sp.setSize(dw, dh);
      sp.alpha = alpha;
      sp.tint = 0xffffff;
-     sp.rotation = 0;
+     sp.rotation = rotation;
      sp.scale.set(dw / sw, dh / sh);
     }
    }
@@ -662,7 +664,7 @@ export class PixiStage {
   );
  }
 
- drawBackground(time, offset = 0, stage = 0, home = false, reduced = false, stageMix = 1, rain = 0, storm = 0, fog = 0, wind = 0, seasonDistance = null, rainSpeed = 250, weatherMotion = null, decoration = 'high') {
+ drawBackground(time, offset = 0, stage = 0, home = false, reduced = false, stageMix = 1, rain = 0, storm = 0, fog = 0, wind = 0, seasonDistance = null, rainSpeed = 250, weatherMotion = null, decoration = 'high', gust = 0) {
   if (reduced) offset = 0;
   const w = this.w, h = this.h;
   const palette = BACKGROUND_PALETTE;
@@ -774,7 +776,7 @@ export class PixiStage {
    }
   }
 
-  drawWindGusts(this.rainSink, w, h, time, wind, decoration === 'low', reduced, weatherMotion);
+  drawWindGusts(this.rainSink, w, h, time, wind, decoration === 'low', reduced, weatherMotion, gust);
 
   const dustAlpha = (1 - rain) * (1 - winterLight);
   const dustCount = winterLight >= .999 ? 0 : (decoration === 'low' ? 8 : 23);
@@ -1595,7 +1597,8 @@ export class PixiStage {
   this.drawBackground(
    sceneTime, game.distance, game.stage, false, reduced,
    reduced ? 1 : Math.min(1, game.stageAge / 4),
-   rain, storm, fog, wind, game.tutorial ? null : game, game.speed || 250, weatherMotion, decoration
+   rain, storm, fog, wind, game.tutorial ? null : game, game.speed || 250, weatherMotion, decoration,
+   flightGust(game.distance,game.mode,game.tutorial)
   );
   if (probe) probe.end('render.background', bgAt);
 
@@ -1947,30 +1950,17 @@ export class PixiStage {
   for (const box of boxes) {
    const slot = this.warningsPool.acquire()._slot;
    slot.container.position.set(box.x, box.y);
-   const bk = `${box.w}:${box.h}`;
-   if (slot._renderedKey !== bk) {
-    slot._renderedKey = bk;
-    slot.box.clear().roundRect(0, 0, box.w, box.h, 8).fill('#fff4db').stroke({ color: '#70513d', width: 1.2 });
+   const key = `${box.type}:${box.w}:${box.h}`;
+   if (slot._renderedKey !== key) {
+    slot._renderedKey = key;
+    const fill = box.type==='hawk' ? '#764b30' : '#4a6040';
+    slot.box.clear().roundRect(.7,.7,box.w-1.4,box.h-1.4,8)
+     .fill(fill).stroke({color:'#fff4db',width:1.2});
    }
-   if (box.type === 'snake') {
-    const s = box.entity.snake;
-    const label = s.phase === 'striking' ? snakeAttack(s).label : s.phase === 'windup' ? snakeAttack(s).label + '…' : 'Cobra à frente';
-    const norm = normalizeGlyphText(label);
-    const lw = measureGlyphWidth(norm, 12 / 48);
-    updateBitmapTextNode(slot.title, norm, 'ChauaNunito', 12, 0x49372c);
-    slot.title.position.set(box.w / 2 - lw / 2, 18 + 4);
-    slot.sub.visible = false;
-   } else {
-    const e = box.entity;
-    const tLabel = e.attackKind && HAWK_ATTACKS[e.attackKind] ? HAWK_ATTACKS[e.attackKind].label.toUpperCase() : e.dive ? '↙ MERGULHO' : e.ascent ? '↖ SUBIDA' : '← TRAVESSIA';
-    const sLabel = e.warning > 0 ? `Gavião · ${Math.max(1, Math.ceil(e.warning))}s` : e.attackKind ? 'Ataque anunciado' : 'Em aproximação';
-    const normT = normalizeGlyphText(tLabel), normS = normalizeGlyphText(sLabel);
-    updateBitmapTextNode(slot.title, normT, 'ChauaNunito', 12, 0x49372c);
-    slot.title.position.set(box.w / 2 - measureGlyphWidth(normT, 12 / 48) / 2, 15 + 4);
-    slot.sub.visible = true;
-    updateBitmapTextNode(slot.sub, normS, 'ChauaNunito', 11, 0x49372c);
-    slot.sub.position.set(box.w / 2 - measureGlyphWidth(normS, 11 / 48) / 2, 30 + 11 * 16 / 48);
-   }
+   // Show the approach direction and keep snake warnings beside the obstacle.
+   slot.arrow.rotation = box.type==='snake' ? Math.PI/2 :
+    box.entity.dive || box.entity.attackKind==='mergulho' ? -Math.PI/4 :
+     box.entity.ascent || box.entity.attackKind==='rasante' ? Math.PI/4 : 0;
   }
 
   if (game.state === 'ended' && game.won) {
