@@ -4,10 +4,10 @@ import {resolvePerfVariant} from '../Chaua-Educa-main/js/perf-ab.mjs';
 import {precomposedSnowStage,winterCapFrame,PRECOMPOSED_SNOW_STAGES} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
 import {WINTER_CAP_ART} from '../Chaua-Educa-main/js/winter-cap-data.mjs';
 
-test('Pixi with precomposed snow is the browser default and legacy controls remain available',()=>{
+test('Pixi with precomposed snow is the default and old Canvas links resolve to the native renderer',()=>{
  assert.equal(resolvePerfVariant(''),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=baseline'),'pixi-webgl-winter');
- assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=baseline'),'baseline');
+ assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=baseline'),'pixi-webgl-winter');
 });
 
 test('sixteen snow levels progress in order and reserve full art for full cover',()=>{
@@ -34,8 +34,8 @@ test('streaming winter preloads adjacent pages and releases textures through sno
  const {winterStageKey}=await import('../Chaua-Educa-main/js/precomposed-winter.mjs');
  const bitmap=stage=>({stage,closed:false,close(){this.closed=true;}});
  const cache=new Map([1,2].map(stage=>[winterStageKey(stage),bitmap(stage)]));
- const requested=[],released=[];
- const context={prepareImage(image){assert.equal(image.closed,false);},releaseImage(image){released.push(image);}};
+ const requested=[],released=[],uploads=[];
+ const context={prepareImage(image,stage){assert.equal(image.closed,false);uploads.push(stage);},releaseImage(image){released.push(image);}};
  const stream=new WinterStageStream({cache,load:async key=>{
   const stage=Number(key.split('-').at(-1));requested.push(stage);return bitmap(stage);
  }});
@@ -47,7 +47,16 @@ test('streaming winter preloads adjacent pages and releases textures through sno
   assert.equal(stream.update(context,stage/15),stage);
   assert.ok(cache.size<=4);
  }
- assert.equal(stream.report().peakResident,4);
+ const before=stream.report();
+ assert.equal(before.peakResident,4);
+ assert.equal(before.prepared,before.uploaded);
+ stream.restore(context);
+ assert.deepEqual(uploads.slice(-before.resident.length).sort((a,b)=>a-b),before.resident);
+ assert.equal(stream.report().prepared,before.prepared);
+ assert.equal(stream.report().uploaded,before.uploaded+before.resident.length);
+ stream.markFirstDraw(2,12.5);
+ stream.markFirstDraw(2,14);
+ assert.deepEqual(stream.report().firstDraws,[{stage:2,sceneSeconds:12.5}]);
  assert.ok(requested.includes(15));
  assert.ok(released.length>0&&released.every(image=>image.closed));
 });

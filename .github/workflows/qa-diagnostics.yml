@@ -56,7 +56,6 @@ jobs:
           case "$QA_SUITE" in
             render)
               npm run test:render-profile
-              npm run benchmark:render-parts
               PERF_SECONDS=6 npm run benchmark:hotspots
               npm run benchmark:resolution
               ;;

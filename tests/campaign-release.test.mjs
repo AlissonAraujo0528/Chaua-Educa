@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 import {Game,STEP} from '../Chaua-Educa-main/js/engine.mjs';
 import {journeyLength,journeyProgress,journeyStage} from '../Chaua-Educa-main/js/journey.mjs';
 import {GAME_VERSION} from '../Chaua-Educa-main/js/version.mjs';
-import {drawLightning} from '../Chaua-Educa-main/js/weather.mjs';
+import {lightningFlashStrength} from '../Chaua-Educa-main/js/weather.mjs';
 import {climateReferenceSeconds} from '../Chaua-Educa-main/js/climate-progress.mjs';
 import DB from '../Chaua-Educa-main/js/database.js';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 test('package, lockfile and visible build version identify the same preparation increment',()=>{
  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url)));
@@ -43,13 +44,21 @@ test('a predator is followed by a wide central passage before narrow snake encou
  assert.equal(g.postHawkRecovery,false);
 });
 
-test('reduced motion suppresses the entire storm flash, while normal lightning still works',()=>{
- let fills=0;
- const c=new Proxy({},{get:(o,k)=>k==='fillRect'?()=>fills++:o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)});
- for(let t=0;t<10;t+=.01)drawLightning(c,960,640,t,1,true);
- assert.equal(fills,0);
- for(let t=0;t<10;t+=.01)drawLightning(c,960,640,t,1,false);
- assert.ok(fills>0);
+test('reduced motion suppresses the entire storm flash, while normal lightning still works',async t=>{
+ const {stage}=await createNodePixiStage(t);
+ let sawFlash=false;
+ for(let time=0;time<10;time+=.01){
+  stage.beginFrame(960,640,1);
+  stage.drawBackground(time,0,0,false,true,1,0,1,0,0,null);
+  assert.equal(stage.lightningBgGfx.visible,false);
+  stage.beginFrame(960,640,1);
+  stage.drawBackground(time,0,0,false,false,1,0,1,0,0,null);
+  if(stage.lightningBgGfx.visible){
+   assert.ok(lightningFlashStrength(time,1,false)>0);
+   sawFlash=true;
+  }
+ }
+ assert.ok(sawFlash);
 });
 
 test('campaign rules preserve previous attack-era scores in history without overwriting them',()=>{

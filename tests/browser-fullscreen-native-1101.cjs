@@ -1,6 +1,6 @@
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),{chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),{launchChromium}=require('./helpers/pixi-webgl.cjs');
 (async()=>{
- const browser=await chromium.launch({headless:false,args:['--no-sandbox','--window-size=1400,900']});
+ const browser=await launchChromium({headless:false,args:['--window-size=1400,900']});
  try{
   const page=await browser.newPage({viewport:null,reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

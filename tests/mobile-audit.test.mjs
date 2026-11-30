@@ -2,20 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolvePerfVariant,buildPerfTestUrl,PERF_AB_VARIANT} from '../Chaua-Educa-main/js/perf-ab.mjs';
 import {diagnosticStutterSlot} from '../Chaua-Educa-main/js/perf-sampling.mjs';
-import {clipSnowReveal,snowRevealHeight} from '../Chaua-Educa-main/js/winter-vfx.mjs';
+import {snowRevealHeight} from '../Chaua-Educa-main/js/winter-vfx.mjs';
+import {images} from '../Chaua-Educa-main/js/assets.mjs';
+import {winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 import {readFileSync} from 'node:fs';
 
-test('A/B modes never affect game unless perf-test is enabled',()=>{
- assert.equal(PERF_AB_VARIANT,'precomposed-snow');
+test('A/B modes default to Pixi WebGL and ignore legacy Canvas 2D requests',()=>{
+ assert.equal(PERF_AB_VARIANT,'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=snow-mask-off'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-bitmap'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-stage-cache'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-stage-prefetch'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-compact-stages'),'pixi-webgl-winter');
- for(const v of ['winter-caps-compact-stages','winter-caps-stage-prefetch','winter-caps-stage-cache','winter-caps-bitmap','baseline','direct-snow','snow-mask-off','snow-flakes-off','static-season-bg','legacy-snow-clips','legacy-snow-rebuild']){
+ assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=precomposed-snow'),'pixi-webgl-winter');
+ for(const v of ['winter-caps-compact-stages','pixi-webgl-winter','snow-mask-off','snow-flakes-off']){
   assert.equal(resolvePerfVariant('?perf-test=1&perf-ab='+v),v);
  }
- assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=invalid'),'precomposed-snow');
+ assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=static-season-bg'),'pixi-webgl-winter');
+ assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=invalid'),'pixi-webgl-winter');
  const built=buildPerfTestUrl('https://example.test/Chaua-Educa/Chaua-Educa-main/?foo=bar',{ab:'winter-caps-compact-stages',level:'deep',hz:120,replay:true,weather:'winter'});
  const u=new URL(built);
  assert.equal(u.pathname,'/Chaua-Educa/Chaua-Educa-main/');
@@ -29,31 +34,21 @@ test('A/B modes never affect game unless perf-test is enabled',()=>{
  const exited=new URL(buildPerfTestUrl(built,{enabled:false}));
  assert.equal(exited.search,'?foo=bar');
 });
-test('clip reveal preserves all 32 columns on the fallback path',()=>{
- const calls=[],ctx={beginPath(){calls.push('begin');},rect(...args){calls.push(args);},clip(){calls.push('clip');}};
- clipSnowReveal(ctx,0,0,256,128,.5);
- const rects=calls.filter(Array.isArray);
- assert.equal(rects.length,32);
- assert.equal(rects[0][2],8);
- assert.ok(rects.every(rect=>rect[3]>0&&rect[3]<=128));
- assert.equal(calls.at(-1),'clip');
+test('Pixi snow reveal mask preserves all 32 columns and skips redundant geometry rebuilds',async t=>{
+ const {stage}=await createNodePixiStage(t);
+ const backup=new Map(images);t.after(()=>{images.clear();for(const [k,v] of backup)images.set(k,v)});
+ const base={width:1024,height:1024,naturalWidth:1024,naturalHeight:1024};
+ images.set('trees-lower',base);images.set('trees-lower-overlay-04',base);
+ for(let s=1;s<=15;s++)images.delete(winterStageKey(s));
+ const side=stage.treePairPool.acquire().lower;
+ stage.renderLivingSide(side,undefined,{x:300,y:250,upper:false,width:160,snow:.25});
+ const key1=side._snowMaskKey;
+ assert.equal(side.snowMask.visible,true);
+ stage.renderLivingSide(side,undefined,{x:300,y:250,upper:false,width:160,snow:.25});
+ assert.equal(side._snowMaskKey,key1);
+ stage.renderLivingSide(side,undefined,{x:300,y:250,upper:false,width:160,snow:.5});
+ assert.notEqual(side._snowMaskKey,key1);
  assert.equal(snowRevealHeight(1),1);
-});
-test('Path2D reuses the clipping geometry for multiple identical trees',()=>{
- const original=globalThis.Path2D;let constructed=0;
- globalThis.Path2D=class {constructor(){constructed++;this.rectangles=[];}rect(...args){this.rectangles.push(args);}};
- try{
-  const paths=[],ctx={clip(p){paths.push(p);}};
-  clipSnowReveal(ctx,0,0,512,180,.25);
-  clipSnowReveal(ctx,0,0,512,180,.25);
-  assert.equal(constructed,1);
-  assert.equal(paths[0],paths[1]);
-  clipSnowReveal(ctx,0,0,512,180,.5);
-  assert.equal(constructed,2);
- }finally{
-  if(original===undefined)delete globalThis.Path2D;
-  else globalThis.Path2D=original;
- }
 });
 test('stutter details retain early, late and >50 ms frames in long flights',()=>{
  const samples=[],limit=150;
@@ -67,15 +62,17 @@ test('stutter details retain early, late and >50 ms frames in long flights',()=>
  assert.ok(samples.some(s=>s.frame===750),'severe late spike retained');
  assert.ok(samples.some(s=>s.frame<250),'early flight represented');
 });
-test('all diagnostic overrides are separated from normal rendering',()=>{
+test('all diagnostic overrides are separated from normal rendering and zero Canvas 2D caches remain',()=>{
  const root=new URL('../',import.meta.url);
  const read=p=>readFileSync(new URL(p,root),'utf8');
+ const stageSrc=read('Chaua-Educa-main/js/pixi-stage.mjs');
  const tree=read('Chaua-Educa-main/js/tree-art.mjs');
  const season=read('Chaua-Educa-main/js/seasons.mjs');
+ const weather=read('Chaua-Educa-main/js/weather.mjs');
+ const winter=read('Chaua-Educa-main/js/winter-vfx.mjs');
  const probe=read('Chaua-Educa-main/js/perf-probe.mjs');
- assert.match(tree,/render\.snowMaskRebuild/);
- assert.match(tree,/PERF_AB_VARIANT!=='snow-mask-off'/);
- assert.match(season,/PERF_AB_VARIANT==='static-season-bg'/);
+ assert.match(stageSrc,/PERF_AB_VARIANT !== 'snow-mask-off'/);
+ assert.doesNotMatch(tree+season+weather+winter,/createArtSurface|getContext\(/);
  assert.match(probe,/diagnosticRevision:'flight-benchmark-2'/);
  assert.match(probe,/if\(forensics.deep\)\{forensics.startBrowserObservers\(\)/);
 });

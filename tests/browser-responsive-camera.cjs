@@ -1,18 +1,19 @@
 // Exercise the actual in-game canvas layout and presentation-only camera
 // at notebook, phone, short-window and desktop viewport sizes.
-const {chromium}=require('playwright');
+const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const OUT='test-results/responsive-camera';
 fs.mkdirSync(OUT,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   const screens=[[1920,1080],[1366,768],[1280,720],[1024,600],[768,1024],[320,568],[390,844],[844,390]];
   for(const [width,height] of screens){
    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await installWebglHarness(page);
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'domcontentloaded'});
    await page.screenshot({path:path.join(OUT,width+'x'+height+'-menu.png')});
    await page.fill('#inputPlayer','Tela responsiva');
@@ -20,16 +21,15 @@ fs.mkdirSync(OUT,{recursive:true});
    await page.locator('#btnStart').click();
    const result=await page.evaluate(async()=>{
     const {game}=await import('/js/script.js');
-    const {Renderer}=await import('/js/render.mjs');
     const {flightViewport}=await import('/js/viewport.mjs');
     const v=flightViewport(innerWidth,innerHeight);
     // Keep the main game visible for the screen capture; exercise a separate,
-    // same-size render surface for deterministic camera bounds.
+    // same-size WebGL surface for deterministic camera bounds.
     const cv=document.createElement('canvas');
     cv.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;visibility:hidden;pointer-events:none';
     cv.style.zIndex='-1';
     document.querySelector('#app').append(cv);
-    const r=new Renderer(cv);await r.ready;
+    const {renderer:r}=await window.createTestWebglRenderer(cv,{width:innerWidth,height:innerHeight,background:true});
     game.state='playing';game.entities=[];game.popups=[];game.particles=[];
     const positions=[];
     for(const y of [35,320,605]){

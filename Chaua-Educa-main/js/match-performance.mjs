@@ -1,6 +1,7 @@
+import {readBuildProvenance} from './build-provenance.mjs';
 import {snowCapMetrics} from './tree-art.mjs';
 // Built-in, low-overhead per-match diagnosis for the ordinary game URL.
-// No second RAF, deep hooks, pixel readbacks, network calls or player names.
+// No second RAF, deep hooks, pixel readbacks or player names.
 // All records stay in localStorage (or memory if unavailable) until exported.
 import {summarizeFrames} from './frame-summary.mjs';
 import {journeySeason} from './seasons.mjs';
@@ -47,7 +48,8 @@ export function exportMatchReports(reports,filename='chaua-desempenho-partidas.j
  return true;
 }
 export class MatchPerformance {
- constructor({storage=storageOrNull(),enabled=true,maxReports=MAX_REPORTS}={}){
+ constructor({storage=storageOrNull(),enabled=true,maxReports=MAX_REPORTS,buildProvenance=readBuildProvenance()}={}){
+  this.buildProvenance=buildProvenance;
   this.storage=storage;this.enabled=enabled!==false;
   this.maxReports=Math.min(MAX_REPORTS,Math.max(1,Math.floor(maxReports)));
   this.current=null;this.records=[];this.lastReport=null;this.savedToDevice=false;
@@ -183,11 +185,11 @@ export class MatchPerformance {
   const report={
    schemaVersion:1,source:'Chaua Educa / desempenho automatico por partida',
    provenance:{gameVersion:GAME_VERSION,build:typeof document==='undefined'?null:document.querySelector('meta[name="chaua-build"]')?.content||null,host:typeof location!=='undefined'?location.host:null,
-    path:typeof location!=='undefined'?location.pathname:null},
+    path:typeof location!=='undefined'?location.pathname:null,...this.buildProvenance},
    id:c.id,startedAt:c.start,collectedAt:new Date().toISOString(),
-   renderer:{backend:renderer.flightBackend??'canvas2d',error:renderer.flightBackendError??null,
+   renderer:{backend:renderer.flightBackend??'pixi-webgl',error:renderer.flightBackendError??null,
     seasonalBackdrop:renderer.seasonalBackdropMode??null,wetFruit:renderer.wetFruitMode??null,winterLoading:renderer.winterStageStream?.report()??null,assetStartupMs:renderer.assetStartupMs??null,
-    sceneGraph:renderer.c?.sceneGraphReport?.()??null},
+    sceneGraph:renderer.sceneGraphReport?.()??renderer.c?.sceneGraphReport?.()??null},
    device:viewportInfo(renderer),
    match:{seed:c.seed,mode:c.mode,training:c.training,score:game.score,
     won:!!game.won,flightSeconds:round(game.elapsed||0),stage:game.stage},

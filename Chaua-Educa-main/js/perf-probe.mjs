@@ -1,4 +1,5 @@
-import {snowCapMetrics,winterStageCacheMetrics,resetWinterPrefetchFailures} from './tree-art.mjs';
+import {readBuildProvenance} from './build-provenance.mjs';
+import {snowCapMetrics,winterStageCacheMetrics} from './tree-art.mjs';
 // Opt-in physical-device diagnostics. Imported only with ?perf-test=1.
 // Nothing is uploaded or persisted; reports are prepared and downloaded locally.
 import {getWeatherMode} from './weather.mjs';
@@ -7,7 +8,7 @@ import {winterAmount} from './living-motion.mjs';
 import {surfaceSnow} from './surface-weather.mjs';
 import {images} from './assets.mjs';
 import {WINTER_CAP_ART} from './winter-cap-data.mjs';
-import {PRECOMPOSED_SNOW_COMPACT_STAGES,PRECOMPOSED_SNOW_STAGE_CACHE,PRECOMPOSED_SNOW_STAGE_PREFETCH,precomposedSnowStage,winterCapFrame,winterCapKey,winterStageKey} from './precomposed-winter.mjs';
+import {PRECOMPOSED_SNOW_COMPACT_STAGES,precomposedSnowStage,winterCapFrame,winterCapKey,winterStageKey} from './precomposed-winter.mjs';
 import {ForensicRecorder} from './perf-forensics.mjs';
 import {setActiveProbe} from './perf-hooks.mjs';
 import {PERF_AB_VARIANT,buildPerfTestUrl} from './perf-ab.mjs';
@@ -35,23 +36,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
  if(document.querySelector('#chaua-qa-panel'))return;
  const params=new URLSearchParams(location.search);
  const budget=frameBudget(params.get('perf-hz')==='120'?120:60);
- const declaredCommit=params.get('perf-commit');
- const validCommit=value=>typeof value==='string'&&/^[0-9a-f]{40}$/i.test(value);
- let build={gitCommit:validCommit(declaredCommit)?declaredCommit.toLowerCase():null,gitCommitSource:validCommit(declaredCommit)?'url':null};
- const embeddedCommit=document.querySelector('meta[name="chaua-git-commit"]')?.content;
- if(validCommit(embeddedCommit))build={gitCommit:embeddedCommit.toLowerCase(),gitCommitSource:'build'};
- else if(!build.gitCommit){
-  // Probe the page that already exists. Static hosts may omit the dev-server header.
-  const page=new URL(location.href);
-  page.search='?chaua-build-info=1';
-  page.hash='';
-  void fetch(page,{method:'HEAD',cache:'no-store',redirect:'error'}).then(response=>{
-   if(!response.ok)return;
-   const commit=response.headers.get('X-Chaua-Git-Commit');
-   if(validCommit(commit))build={gitCommit:commit.toLowerCase(),gitCommitSource:'build',
-    dirty:response.headers.get('X-Chaua-Git-Dirty')==='true'};
-  }).catch(()=>{});
- }
+ const build=readBuildProvenance({probeServer:true});
  const resultDownloads=document.querySelectorAll('[data-match-download]');
  const panel=document.createElement('div');
  panel.id='chaua-qa-panel';
@@ -68,11 +53,11 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
   return a;
  };
  const switchA=makeNavLink('chaua-perf-switch-a','Teste A',
-  buildPerfTestUrl(location.href,{ab:'precomposed-snow',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
-  PERF_AB_VARIANT==='precomposed-snow','Rodar Teste A (Padrão · Inverno + Replay)');
+  buildPerfTestUrl(location.href,{ab:'pixi-webgl-winter',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
+  PERF_AB_VARIANT==='pixi-webgl-winter','Rodar Teste A (Padrão · Inverno + Replay)');
  const switchB=makeNavLink('chaua-perf-switch-b','Teste B',
   buildPerfTestUrl(location.href,{ab:'winter-caps-compact-stages',level:'deep',hz:budget.targetHz,replay:true,weather:'winter'}),
-  PERF_AB_VARIANT==='winter-caps-compact-stages','Rodar Teste B (Faixas compactas · Inverno + Replay)');
+  PERF_AB_VARIANT==='winter-caps-compact-stages','Rodar Teste B (Todos os estágios pré-carregados · Inverno + Replay)');
  const exitLink=makeNavLink('chaua-perf-exit','Sair',
   buildPerfTestUrl(location.href,{enabled:false}),false,'Desativar DEV Test e voltar ao jogo normal');
  const level=document.createElement('select');
@@ -210,7 +195,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
    diagnosticLevel:forensics.deep?'deep':'normal',
    snowCaps:{rebuilds:snowCapMetrics.rebuilds-snowStart.rebuilds,hits:snowCapMetrics.hits-snowStart.hits,directDraws:snowCapMetrics.directDraws-snowStart.directDraws},
    winterStageCache:{
-    active:PRECOMPOSED_SNOW_STAGE_CACHE||PRECOMPOSED_SNOW_COMPACT_STAGES,
+    active:PRECOMPOSED_SNOW_COMPACT_STAGES,
     compactStages:PRECOMPOSED_SNOW_COMPACT_STAGES,
     copies:winterStageCacheMetrics.copies-stageCacheStart.copies,
     fallbacks:winterStageCacheMetrics.fallbacks-stageCacheStart.fallbacks,
@@ -221,7 +206,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
     switches:stageCacheSwitches,
     prefetchEvents:stagePrefetchEvents
    },
-   experiments:{perfAB:PERF_AB_VARIANT,flightBackend:renderer.flightBackend??'canvas2d',
+   experiments:{perfAB:PERF_AB_VARIANT,flightBackend:renderer.flightBackend??'pixi-webgl',
     backendError:renderer.flightBackendError??null,
     winterCapRepresentations:PRECOMPOSED_SNOW_COMPACT_STAGES
      ?(WINTER_CAP_ART.stagePages||[]).filter(Boolean).map(page=>{
@@ -239,7 +224,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
     winterLoadingMode:renderer.winterStageStream?'streamed':'eager',
     winterLoading:renderer.winterStageStream?.report()??null,
     assetStartupMs:renderer.assetStartupMs??null,
-    sceneGraph:renderer.c.sceneGraphReport?.()??null,
+    sceneGraph:renderer.sceneGraphReport?.()??renderer.c?.sceneGraphReport?.()??null,
     seasonalSliceRows:renderer.seasonalBackdropMode==='cached-strips'?renderer.seasonalBackdrop?.sliceRows??null:null,
     seasonalBudgetMs:renderer.seasonalBackdropMode==='cached-strips'?renderer.seasonalBackdrop?.budgetMs??null:null,
     ignoredLongLightWorkGaps:quality.ignoredSchedulingGaps??0},
@@ -393,15 +378,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
   stageCacheStart={copies:winterStageCacheMetrics.copies,fallbacks:winterStageCacheMetrics.fallbacks,predecodedHits:winterStageCacheMetrics.predecodedHits,syncCopies:winterStageCacheMetrics.syncCopies};
   stageCacheSwitches=[];
   stagePrefetchEvents=[];
-  if(PRECOMPOSED_SNOW_STAGE_PREFETCH){
-   resetWinterPrefetchFailures();
-   winterStageCacheMetrics.onPrefetch=info=>{
-    if(stagePrefetchEvents.length<MAX_DETAILS)stagePrefetchEvents.push({
-     ...info,atSeconds:round((performance.now()-startTime)/1000,3),gameSeconds:round(game.elapsed||0,3)
-    });
-   };
-  }
-  winterStageCacheMetrics.onCopy=(PRECOMPOSED_SNOW_STAGE_CACHE||PRECOMPOSED_SNOW_COMPACT_STAGES)?logStageCacheCopy:null;
+  winterStageCacheMetrics.onCopy=(PRECOMPOSED_SNOW_COMPACT_STAGES)?logStageCacheCopy:null;
   active=true;hasPlayed=false;startTime=performance.now();previous=0;lastUI=0;nextClimate=0;nextSeasonCheck=0;
   forensics.clear();forensics.startedAt=startTime;
   forensics.deep=level.value==='deep';level.disabled=true;

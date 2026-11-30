@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeFrames} from '../Chaua-Educa-main/js/perf-probe.mjs';
-import {SeasonalBackdrop} from '../Chaua-Educa-main/js/seasons.mjs';
+import {SeasonalAtlasLayer, PixiTextureBank} from '../Chaua-Educa-main/js/pixi-layers.mjs';
+import {Container} from '../Chaua-Educa-main/js/vendor/pixi/pixi-8.6.6.mjs';
+import {createMockGpu} from './helpers/pixi-node.mjs';
 
 test('real 1% low measures the mean frametime of the slowest 1%, not inverse p99',()=>{
  const data=[...Array(99).fill(16),116];
@@ -17,23 +19,20 @@ test('real 1% low measures the mean frametime of the slowest 1%, not inverse p99
  assert.equal(summarizeFrames([]).onePercentLowFps,null);
 });
 
-test('seasonal backdrop emits readiness and invalidation events only when monitored',()=>{
- const old=globalThis.OffscreenCanvas;
- const calls=[];
- class Surface{
-  constructor(w,h){this.width=w;this.height=h;}
-  getContext(){return {save(){},restore(){},setTransform(){},beginPath(){},rect(){},clip(){},drawImage(){}};}
- }
- globalThis.OffscreenCanvas=Surface;
- try{
-  const backdrop=new SeasonalBackdrop();
-  backdrop.onTelemetry=(event,details)=>calls.push({event,details});
-  const atlas={naturalWidth:1672,naturalHeight:941};
-  const game={mode:'aventura',seed:104,elapsed:0,tutorial:false,distance:0};
-  backdrop.prepare(atlas,400,300,1,game);
-  assert.ok(calls.some(x=>x.event==='surface-start'));
-  assert.ok(calls.some(x=>x.event==='surface-ready'));
-  backdrop.prepare(atlas,550,300,1,game);
-  assert.ok(calls.some(x=>x.event==='cache-reset'));
- }finally{globalThis.OffscreenCanvas=old;}
+test('seasonal atlas layer reuses persistent sprites across resize and crossfades cleanly',()=>{
+ const parent=new Container();
+ const textures=new PixiTextureBank(createMockGpu());
+ const layer=new SeasonalAtlasLayer(parent,textures);
+ const atlas={naturalWidth:1672,naturalHeight:941,width:1672,height:941};
+ layer.draw(atlas,{from:0,to:1,mix:0},0,0,400,300);
+ assert.equal(layer.container.visible,true);
+ assert.equal(layer.layers[0].width,400);
+ assert.equal(layer.layers[1].visible,false);
+ const initialFrames=layer.frames;
+ layer.draw(atlas,{from:0,to:1,mix:.5},0,0,550,300);
+ assert.equal(layer.frames,initialFrames,'resize reuses existing sub-frame textures without reallocating');
+ assert.equal(layer.layers[0].width,550);
+ assert.equal(layer.layers[1].visible,true);
+ assert.equal(layer.layers[1].alpha,.5);
+ textures.destroy();
 });

@@ -1,28 +1,29 @@
 // Deterministic visual comparison: High, Manual Low, and Auto Low with full effects.
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {launchChromium,installWebglHarness}=require('../tests/helpers/pixi-webgl.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const out=process.env.VISUAL_OUTPUT||'test-results/auto-visual';
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
   const results=[];
   for(const viewport of [{width:1440,height:960},{width:390,height:844}]){
    const page=await browser.newPage({viewport,deviceScaleFactor:2});
+   await installWebglHarness(page);
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    // Avoid the live game loop so every capture uses identical time and state.
    await page.route(/\/js\/script\.js(?:\?.*)?$/,route=>route.fulfill({contentType:'text/javascript',body:''}));
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
    await page.evaluate(async()=>{
-    const {Renderer}=await import('/js/render.mjs');
     const {Game}=await import('/js/engine.mjs');
     const {advanceSnake}=await import('/js/animals.mjs');
     const canvas=document.createElement('canvas');canvas.id='auto-visual-canvas';
     canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh';
     document.body.replaceChildren(canvas);
-    const r=new Renderer(canvas);await r.ready;
+    const {renderer:r,extractRGBA,dispose}=await window.createTestWebglRenderer(canvas);
+    r.resize();
     const g=new Game({seed:104});g.state='playing';g.y=320;g.wing=.6;g.elapsed=44;g.sceneTime=44;
     g.distance=13000;g.stage=2;g.stageAge=10;
     const wood={id:1,kind:'wood',x:480,top:140,bottom:460,variant:'branch',snake:{age:2,phase:'warning',warningAge:.6}};
@@ -30,15 +31,15 @@ fs.mkdirSync(out,{recursive:true});
     g.entities=[wood,{id:2,kind:'hawk',x:650,y:280,startX:670,startY:280,targetX:270,targetY:280,warning:0,age:2,dive:false},
      {id:3,kind:'fruit',x:760,y:320,variety:0,collected:false}];
     g.particles=Array.from({length:55},(_,i)=>({x:100+i*7,y:280+(i%5)*15,life:.6,maxLife:1,color:'#ffd180',spark:true}));
-    window.compareScene={r,g};
+    window.compareScene={r,g,extractRGBA,dispose};
    });
    const metrics=await page.evaluate(()=>{
-    const {r,g}=window.compareScene;
+    const {r,g,extractRGBA}=window.compareScene;
     const paint=mode=>{
      if(mode==='auto-low')r.setAutomaticQuality('low');
      else r.setQuality(mode==='manual-low'?'low':'high');
      r.game(g,false,44);
-     const d=r.c.getImageData(0,0,r.canvas.width,r.canvas.height).data;
+     const d=extractRGBA();
      return {width:r.canvas.width,height:r.canvas.height,resolution:r.resolution,decoration:r.decoration,pixels:new Uint8ClampedArray(d)};
     };
     const auto=paint('auto-low'),low=paint('manual-low');
@@ -68,6 +69,7 @@ fs.mkdirSync(out,{recursive:true});
    }
    assert.deepEqual(errors,[]);
    results.push({viewport,...metrics});
+   await page.evaluate(()=>window.compareScene.dispose());
    await page.close();
   }
   fs.writeFileSync(path.join(out,'visual-comparison.json'),JSON.stringify(results,null,2));

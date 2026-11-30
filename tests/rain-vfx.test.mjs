@@ -1,70 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drawJourneyRain,drawForegroundRain,drawRainRipples,drawSurfaceRainImpacts,
+import {drawJourneyRain,drawForegroundRain,drawSurfaceRainImpacts,
  journeyRain,journeyStorm,getWeatherMode,setWeatherMode} from '../Chaua-Educa-main/js/weather.mjs';
-import {drawPackedSection} from '../Chaua-Educa-main/js/weather-art.mjs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
 import {climateReferenceSeconds} from '../Chaua-Educa-main/js/climate-progress.mjs';
+import {createNodePixiStage,createPixiSink} from './helpers/pixi-node.mjs';
 
-function recordingContext(){
- const trace=[];
- const c={
-  globalAlpha:1,lineWidth:1,lineCap:'butt',
-  save(){trace.push(['save']);},restore(){trace.push(['restore'])},
-  beginPath(){trace.push(['begin'])},rect(...p){trace.push(['rect',...p])},
-  clip(){trace.push(['clip'])},fillRect(...p){trace.push(['fillRect',...p])},
-  moveTo(...p){trace.push(['move',...p])},
-  quadraticCurveTo(...p){trace.push(['curve',...p])},
-  ellipse(...p){trace.push(['ellipse',...p])},
-  stroke(){trace.push(['stroke',c.strokeStyle,c.globalAlpha])},
-  fill(){trace.push(['fill',c.fillStyle,c.globalAlpha])},
-  createLinearGradient(){return{addColorStop(){}}}
- };
- return {c,trace};
-}
-
-test('depth-layered rain uses restrained blue translucent droplets and no long white lines',()=>{
- const {c,trace}=recordingContext();
- drawJourneyRain(c,960,640,25.5,.85,false,false,.45,.70,340);
- drawForegroundRain(c,960,640,25.5,.85,false,false,.45,.70,340);
- assert.ok(trace.filter(x=>x[0]==='curve').length>=40,'rainfall must have curved short trails');
- assert.ok(trace.filter(x=>x[0]==='ellipse').length>=45,'drop heads and ripples must exist');
- assert.ok(trace.filter(x=>x[0]==='stroke').length>=10,'depth bands and ripples missing');
- assert.ok(trace.filter(x=>x[0]==='fillRect').length<=1,'full-screen rain is flooding the scene');
- assert.ok(!trace.some(x=>x[0]==='stroke'&&/^(#fff|#ffffff|#f0f8ff|#f5faff)$/i.test(x[1])),'avoid pure white rain streaks');
- const trace2=recordingContext();
- drawJourneyRain(trace2.c,960,640,25.5,.85,false,false,.45,.70,340);
- drawForegroundRain(trace2.c,960,640,25.5,.85,false,false,.45,.70,340);
- assert.deepEqual(trace2.trace,trace,'rain animation should be deterministic for fixed time');
+test('depth-layered rain emits deterministic Pixi particles across depth bands',()=>{
+ const a=createPixiSink();
+ drawJourneyRain(a,960,640,25.5,.85,false,false,.45,.70,340);
+ drawForegroundRain(a,960,640,25.5,.85,false,false,.45,.70,340);
+ assert.ok(a.rainDrops.length>=80,'rainfall must emit background and foreground drop bands');
+ assert.ok(a.vfx.some(x=>x.sheet==='ripples'),'rain ground ripples must exist');
+ assert.ok(a.rainDrops.every(d=>d.alpha>0&&d.alpha<=1));
+ const b=createPixiSink();
+ drawJourneyRain(b,960,640,25.5,.85,false,false,.45,.70,340);
+ drawForegroundRain(b,960,640,25.5,.85,false,false,.45,.70,340);
+ assert.deepEqual(b.rainDrops,a.rainDrops,'rain emission should be deterministic for fixed time');
+ assert.deepEqual(b.vfx,a.vfx);
 });
-test('reduced motion retains the atmospheric wash and suppresses rain particles',()=>{
- const {c,trace}=recordingContext();
+test('reduced motion and background wash layer suppress rain particles cleanly',async t=>{
+ const c=createPixiSink();
  drawJourneyRain(c,390,844,10,.7,true,true,.2,.3);
  drawForegroundRain(c,390,844,10,.7,true,true,.2,.3);
- assert.equal(trace.filter(x=>x[0]==='fillRect').length,1);
- assert.equal(trace.filter(x=>x[0]==='curve'||x[0]==='ellipse').length,0);
- const empty=recordingContext();
- drawJourneyRain(empty.c,390,844,10,0,false,true);
- drawForegroundRain(empty.c,390,844,10,0,false,true);
- assert.equal(empty.trace.length,0);
+ assert.equal(c.rainDrops.length,0);
+ assert.equal(c.vfx.length,0);
+ const {stage}=await createNodePixiStage(t);
+ stage.beginFrame(390,844,1);
+ stage.drawBackground(10,0,0,false,true,1,.7,.2,0,.3,null);
+ assert.equal(stage.bgRainWashSprite.visible,true,'reduced motion still retains calm atmospheric wash');
+ const empty=createPixiSink();
+ drawJourneyRain(empty,390,844,10,0,false,true);
+ drawForegroundRain(empty,390,844,10,0,false,true);
+ assert.equal(empty.rainDrops.length,0);
 });
 test('rain contact effects are small, local and absent in reduced-motion mode',()=>{
- const {c,trace}=recordingContext();
+ const c=createPixiSink();
  drawSurfaceRainImpacts(c,200,180,.75,3.4,12,false,false);
- const ellipses=trace.filter(x=>x[0]==='ellipse');
- assert.equal(ellipses.length,4);
- assert.ok(ellipses.every(x=>Math.abs(x[1]-200)<=30&&Math.abs(x[2]-180)<=9),
+ const impacts=c.vfx.filter(x=>x.sheet==='impacts');
+ assert.equal(impacts.length,4);
+ assert.ok(impacts.every(x=>Math.abs(x.dx+x.dw/2-200)<=30&&Math.abs(x.dy+x.dh/2-180)<=9),
   'impacts must stay on the existing object surface');
- const reduced=recordingContext();
- drawSurfaceRainImpacts(reduced.c,200,180,.75,3.4,12,true,true);
- assert.equal(reduced.trace.length,0);
+ const reduced=createPixiSink();
+ drawSurfaceRainImpacts(reduced,200,180,.75,3.4,12,true,true);
+ assert.equal(reduced.vfx.length,0);
 });
-test('wet overlays draw registered cropped artwork instead of rectangular fills',()=>{
- const c=recordingContext();let draws=0;c.c.drawImage=()=>draws++;
- images.set('runtime-wet-0',{});images.set('runtime-wet-1',{});
- drawPackedSection(c.c,'wet','upper-0',0,0,512,512,0,0,200,200);
- assert.equal(draws,1);assert.equal(c.trace.filter(x=>x[0]==='fillRect').length,0);
- images.delete('runtime-wet-0');images.delete('runtime-wet-1');
+test('wet variant 0 cap and rain sheets are pre-baked in PixiTextureBank',async t=>{
+ const {stage}=await createNodePixiStage(t);
+ const prev=new Map(images);t.after(()=>{images.clear();for(const [k,v] of prev)images.set(k,v)});
+ const wetPage={width:1024,height:1024,naturalWidth:1024,naturalHeight:1024};
+ images.set('runtime-wet-0',wetPage);images.set('runtime-wet-1',wetPage);
+ const wetCap=stage.textures.wetVariant0Cap({width:512,height:512,naturalWidth:512,naturalHeight:512});
+ assert.ok(wetCap);
+ assert.equal(stage.textures.wetVariant0Cap({width:512,height:512}),wetCap);
+ assert.ok(stage.textures.rainDropSheet(-2));
+ assert.ok(stage.textures.vfxImpactsSheet());
 });
 test('rain occupies autumn, but not snow; no point value controls it',()=>{
  const old=getWeatherMode();
@@ -83,18 +73,14 @@ test('rain occupies autumn, but not snow; no point value controls it',()=>{
   assert.equal(journeyStorm(game,'aventura'),0);
  }finally{setWeatherMode(old);}
 });
-
-
 test('rain is visibly present without overloading low-detail or mobile scenes',()=>{
- const low=recordingContext(),high=recordingContext(),portrait=recordingContext();
- drawJourneyRain(low.c,1366,638,24,.9,false,true,.55,.4);
- drawJourneyRain(high.c,1366,638,24,.9,false,false,.55,.4);
- drawJourneyRain(portrait.c,390,844,24,.9,false,false,.55,.4);
- const curves=t=>t.trace.filter(c=>c[0]==='curve').length;
- const strokes=t=>t.trace.filter(c=>c[0]==='stroke'&&typeof c[2]==='number').map(c=>c[2]);
- assert.ok(curves(high)>80,'high-quality rain must remain recognizable on desktop');
- assert.ok(curves(high)>curves(low)*1.7,'low detail must actually shed rain draw cost');
- assert.ok(curves(portrait)>35&&curves(portrait)<curves(high),'viewport must scale rain density');
- assert.ok(strokes(high).some(alpha=>alpha>.38),'rain is too faint against the bright forest');
- assert.ok(strokes(high).every(alpha=>alpha<=1),'invalid opacity');
+ const low=createPixiSink(),high=createPixiSink(),portrait=createPixiSink();
+ drawJourneyRain(low,1366,638,24,.9,false,true,.55,.4);
+ drawJourneyRain(high,1366,638,24,.9,false,false,.55,.4);
+ drawJourneyRain(portrait,390,844,24,.9,false,false,.55,.4);
+ assert.ok(high.rainDrops.length>80,'high-quality rain must remain recognizable on desktop');
+ assert.ok(high.rainDrops.length>low.rainDrops.length*1.7,'low detail must actually shed rain draw cost');
+ assert.ok(portrait.rainDrops.length>35&&portrait.rainDrops.length<high.rainDrops.length,'viewport must scale rain density');
+ assert.ok(high.rainDrops.some(d=>d.alpha>.38),'rain is too faint against the bright forest');
+ assert.ok(high.rainDrops.every(d=>d.alpha<=1),'invalid opacity');
 });

@@ -10,6 +10,7 @@ const FIRST_DRAW_KEYS=Object.freeze(Object.fromEntries(
  Object.keys(ACTION_SHEET_DEFS).map(key=>[key,`action:${key}`])
 ));
 const sheets=new Map();
+export const actionSheets=sheets;
 let pending=null;
 
 export function preloadActionSheets(){

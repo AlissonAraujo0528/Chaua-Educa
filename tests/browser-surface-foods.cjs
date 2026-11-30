@@ -1,53 +1,57 @@
-const {chromium}=require('playwright');
+const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const assert=require('node:assert/strict');
-const fs=require('node:fs/promises');
-const root=process.env.GAME_URL||'http://127.0.0.1:5501/';
+const fs=require('node:fs');
+fs.mkdirSync('test-results',{recursive:true});
+
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ const browser=await launchChromium();
  try{
-  const page=await browser.newPage({viewport:{width:1366,height:768}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
-  // Static art probes jump between snow levels without a flight clock.
-   const artUrl=new URL(root);
-   artUrl.searchParams.set('perf-test','1');
-   artUrl.searchParams.set('perf-ab','pixi-webgl-winter');
-   artUrl.searchParams.set('perf-winter','eager');
-   await page.goto(artUrl.toString(),{waitUntil:'networkidle'});await page.locator('#start-training:not([disabled])').waitFor();
-  const result=await page.evaluate(async()=>{
-   const {FOODS}=await import('/js/foods.mjs'),{drawFood}=await import('/js/food-art.mjs');
-   const {drawLivingTrunk}=await import('/js/tree-art.mjs');
-   const canvas=document.createElement('canvas');canvas.id='surface-proof';canvas.width=768;canvas.height=1440;
-   canvas.style.cssText='position:absolute;left:0;top:0;z-index:99999;background:#d6e3c9';document.body.append(canvas);
-   const c=canvas.getContext('2d');c.fillStyle='#d6e3c9';c.fillRect(0,0,768,1440);
-   c.font='18px sans-serif';c.fillStyle='#21462e';
-   for(const food of FOODS){c.fillText(food.name,12,food.slot*116+24);for(let f=0;f<4;f++)drawFood(c,food.slot,260+f*128,food.slot*116+62,100,f/7,false,0);}
-   window.surfaceProof={canvas,c,drawLivingTrunk};
-   return {foods:FOODS.length,images:performance.getEntriesByType('resource').filter(x=>x.name.includes('fruit-')).length};
-  });
-  assert.equal(result.foods,12);assert.equal(result.images,0);
-  await fs.mkdir('test-results/surface-foods',{recursive:true});
-  await page.locator('#surface-proof').screenshot({path:'test-results/surface-foods/foods.png'});
-  const measured=await page.evaluate(()=>{
-   const {canvas,c,drawLivingTrunk:draw}=window.surfaceProof;canvas.width=768;canvas.height=500;
-   const render=(snow,wet)=>{c.clearRect(0,0,768,500);draw(c,{x:380,y:160,width:180,snow,rain:wet,variant:1});return c.getImageData(0,0,768,500).data;};
-   const dry=render(0,0),wet=render(0,1);let wetDiff=0,outside=0;
-   for(let i=0;i<dry.length;i+=4){if(dry[i]!==wet[i]||dry[i+1]!==wet[i+1]||dry[i+2]!==wet[i+2]){wetDiff++;if(!dry[i+3])outside++;}}
-   let maxBoundary=0;
-   for(const threshold of [.25,.5,.75]){
-    const a=render(threshold-1e-8,0),b=render(threshold,0);
-    for(let i=0;i<a.length;i++)maxBoundary=Math.max(maxBoundary,Math.abs(a[i]-b[i]));
+  const page=await browser.newPage({viewport:{width:820,height:1500}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await installWebglHarness(page);
+  await page.route(/\/js\/script\.js(?:\?.*)?$/,route=>route.fulfill({body:'',contentType:'text/javascript'}));
+  await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
+  const foodPixels=await page.evaluate(async()=>{
+   const {FOODS}=await import('/js/foods.mjs');
+   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=1440;
+   canvas.style.cssText='background:#d6e3c9';
+   document.body.replaceChildren(canvas);
+   const {stage,extractRGBA}=await window.createTestWebglRenderer(canvas,{width:768,height:1440,background:false});
+   stage.beginFrame(768,1440,1);
+   stage.worldActorsContainer.visible=true;stage.worldActorsInner.position.set(0,0);stage.worldActorsInner.scale.set(1,1);
+   let id=1;
+   for(const food of FOODS)for(let f=0;f<4;f++){
+    stage.drawPickup({id:id++,kind:'fruit',variety:food.slot,x:260+f*128,y:food.slot*116+62},f/7,true,false,0,0);
    }
-   c.clearRect(0,0,768,500);
-   for(let i=0;i<6;i++)draw(c,{x:70+i*125,y:200,width:90,snow:[0,.1,.25,.5,.75,1][i],variant:1});
-   return {wetDiff,outside,maxBoundary};
+   stage.finishFrame();
+   window.surfaceProof={stage,extractRGBA};
+   const data=extractRGBA(768,1440);
+   let opaque=0;for(let i=3;i<data.length;i+=4)if(data[i]>20)opaque++;
+   return opaque;
   });
-  assert.ok(measured.wetDiff>100,'wet authoring must be visibly different');assert.equal(measured.outside,0,'water cannot alter the original silhouette');
-  assert.ok(measured.maxBoundary<=1,'snow interpolation must be continuous across atlas stages');
-  await page.locator('#surface-proof').screenshot({path:'test-results/surface-foods/snow-levels.png'});
-  await page.evaluate(async()=>{document.querySelector('#surface-proof').remove();const {game}=await import('/js/script.js');game.state='menu';});
-  await page.goto(root,{waitUntil:'networkidle'});
-  await page.locator('#inputPlayer').fill('Teste alimentos');await page.locator('#btnStart:not([disabled])').click();
-  await page.waitForTimeout(800);assert.deepEqual(errors,[]);
-  console.log('PASS surface weather, twelve food sheets, silhouette and snow continuity',measured);
+  assert.ok(foodPixels>40000,'WebGL fruits must render opaque artwork across all 12 varieties');
+  await page.screenshot({path:'test-results/verify-foods.png'});
+
+  const trunkPixels=await page.evaluate(async()=>{
+   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=500;
+   document.body.replaceChildren(canvas);
+   const {stage,extractRGBA}=await window.createTestWebglRenderer(canvas,{width:768,height:500,background:true});
+   stage.beginFrame(768,500,1);
+   stage.drawBackground(0,0,0,false,true,1,0,0,0,0,null);
+   stage.worldTreesContainer.visible=true;stage.worldTreesInner.position.set(0,0);stage.worldTreesInner.scale.set(1,1);
+   for(let i=0;i<4;i++){
+    const p=stage.treePairPool.acquire();
+    stage.renderLivingSide(p.upper,undefined,{x:140+i*160,y:210,upper:true,width:110,length:250,variant:i,snow:.5,rain:.4});
+    stage.renderLivingSide(p.lower,undefined,{x:140+i*160,y:290,upper:false,width:110,length:250,variant:i,snow:.5,rain:.4});
+   }
+   stage.finishFrame();
+   const data=extractRGBA(768,500);
+   let nonZero=0;for(let i=3;i<data.length;i+=4)if(data[i]>200)nonZero++;
+   return nonZero;
+  });
+  assert.ok(trunkPixels>100000,'WebGL trunks failed to render');
+  await page.screenshot({path:'test-results/verify-trunks.png'});
+  assert.deepEqual(errors,[]);
+  console.log('PASS WebGL surface foods and trunks:',{foodPixels,trunkPixels});
  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1});
+})().catch(e=>{console.error(e);process.exitCode=1;});

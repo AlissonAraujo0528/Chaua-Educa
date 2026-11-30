@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ForestAudio} from '../Chaua-Educa-main/js/audio.mjs';
 import {lightningStrikeAt,LIGHTNING_CYCLE_SECONDS} from '../Chaua-Educa-main/js/lightning.mjs';
-import {drawLightning,drawLightningIllumination,lightningFlashStrength} from '../Chaua-Educa-main/js/weather.mjs';
+import {lightningFlashStrength} from '../Chaua-Educa-main/js/weather.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 function fakeAudioContext(){
  const ctx={sampleRate:48000,currentTime:0,state:'running',events:[],decodeCalls:0,bufferCalls:0};
@@ -111,43 +112,40 @@ test('network failure stays silent instead of synthesizing crackle',async()=>{
  assert.equal(ctx.events.length,0);
  assert.equal(ctx.bufferCalls,1,'only wind buffer synthesized');
 });
-test('flash and sound still share a reproducible timing window',()=>{
+test('flash and sound still share a reproducible timing window',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const strike=lightningStrikeAt(strikeTime(0));
  assert.ok(strike.active);
- const calls=[];
- const c=new Proxy({}, {get:(o,k)=>k in o?o[k]:(...args)=>calls.push([k,...args]),set:(o,k,v)=>(o[k]=v,true)});
- drawLightning(c,960,640,strikeTime(0),1,false);
- assert.ok(calls.some(x=>x[0]==='fillRect'));
- calls.length=0;
- drawLightning(c,960,640,strikeTime(0)+.5,1,false);
- assert.equal(calls.some(x=>x[0]==='fillRect'),false);
+ stage.beginFrame(960,640,1);
+ stage.drawBackground(strikeTime(0),0,0,false,false,1,0,1,0,0,null);
+ assert.equal(stage.lightningBgGfx.visible,true);
+ stage.beginFrame(960,640,1);
+ stage.drawBackground(strikeTime(0)+.5,0,0,false,false,1,0,1,0,0,null);
+ assert.equal(stage.lightningBgGfx.visible,false);
 });
 
-test('storm illumination covers the entire flight with one low-cost screen blend',()=>{
+test('storm illumination covers the entire flight with Pixi screen blend and correct layer order',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const strike=lightningStrikeAt(strikeTime(0));
  const time=strike.startsAt+.05;
- assert.ok(lightningFlashStrength(time,1,false)>.1);
- const operations=[],ctx=new Proxy({}, {
-  get:(target,key)=>key in target?target[key]:(...args)=>operations.push({name:key,args,blend:target.globalCompositeOperation,alpha:target.globalAlpha}),
-  set:(target,key,value)=>(target[key]=value,true)
- });
- drawLightningIllumination(ctx,960,640,time,1,false);
- const fills=operations.filter(op=>op.name==='fillRect');
- assert.equal(fills.length,1);
- assert.deepEqual(fills[0].args,[0,0,960,640]);
- assert.equal(fills[0].blend,'screen');
- assert.ok(fills[0].alpha>.1&&fills[0].alpha<=.66);
- operations.length=0;
- drawLightningIllumination(ctx,960,640,time,1,true);
- assert.equal(operations.length,0,'reduced motion must suppress the flash');
-});
-test('flight scene lighting occurs after actor/rain draw and before warnings',async()=>{
- const fs=await import('node:fs');
- const text=fs.readFileSync(new URL('../Chaua-Educa-main/js/render.mjs',import.meta.url),'utf8');
- const rain=text.indexOf('drawForegroundRain(c,this.w,this.h,sceneTime');
- const lighting=text.indexOf('drawLightningIllumination(c,this.w,this.h,sceneTime');
- const warnings=text.indexOf('const {boxes}=flightWarnings(game');
- assert.ok(rain>=0&&rain<lighting&&lighting<warnings);
+ const flash=lightningFlashStrength(time,1,false);
+ assert.ok(flash>.1);
+ const children=stage.root.children;
+ const rainIdx=children.indexOf(stage.fgRainLayer.container);
+ const flashIdx=children.indexOf(stage.fgLightningGfx);
+ const warnIdx=children.indexOf(stage.warningsContainer);
+ assert.ok(rainIdx>=0&&rainIdx<flashIdx&&flashIdx<warnIdx);
+ assert.equal(stage.fgLightningGfx.blendMode,'screen');
+ const {Game}=await import('../Chaua-Educa-main/js/engine.mjs');
+ const g=new Game({seed:104});g.state='playing';g.sceneTime=time;g.elapsed=time;
+ const {setWeatherMode,getWeatherMode}=await import('../Chaua-Educa-main/js/weather.mjs');
+ const prevWeather=getWeatherMode();setWeatherMode('storm');
+ try{
+  stage.renderGame(g.visual(1),960,640,1,false,time,{});
+  assert.equal(stage.fgLightningGfx.visible,true);
+  stage.renderGame(g.visual(1),960,640,1,true,time,{});
+  assert.equal(stage.fgLightningGfx.visible,false,'reduced motion must suppress the flash');
+ }finally{setWeatherMode(prevWeather);}
 });
 
 test('all thunder pitch extremes preserve the requested short/medium/long ranges',async()=>{

@@ -1,17 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {winterBreathSettings}
- from '../Chaua-Educa-main/js/winter-vfx.mjs';
-import {drawAnimalBreath} from '../Chaua-Educa-main/js/render.mjs';
+import {winterBreathSettings} from '../Chaua-Educa-main/js/winter-vfx.mjs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
+import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 const species=['chaua','snake','hawk'];
-function mock(){
- const draws=[];
- const c={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(){},
-  arc(){draws.push(['arc'])},fill(){},drawImage(...args){draws.push(['img',...args])}};
- return {c,draws};
-}
 
 test('cold vapour exists only during active winter and respects reduced motion',()=>{
  for(const kind of species){
@@ -32,20 +25,30 @@ test('cold vapour exists only during active winter and respects reduced motion',
  }
 });
 
-test('vapour exclusively samples existing four-frame clay-breath WebP',t=>{
+test('vapour exclusively samples existing four-frame clay-breath WebP into Pixi breathLayer',async t=>{
+ const {stage}=await createNodePixiStage(t);
  const previous=images.get('clay-breath');
  t.after(()=>{if(previous)images.set('clay-breath',previous);else images.delete('clay-breath')});
- const atlas={naturalWidth:512,naturalHeight:128};
+ const atlas={width:512,height:128,naturalWidth:512,naturalHeight:128};
  images.set('clay-breath',atlas);
- const full=mock();
- drawAnimalBreath(full.c,44,0,.65,.5,2.85,.34,1,18,-9,2,.85);
- const frames=full.draws.filter(x=>x[0]==='img');
- assert.ok(frames.length>=1&&frames.length<=2);
- assert.ok(frames.every(x=>x[1]===atlas&&x[4]===128&&x[5]===128));
- assert.ok(frames.every(x=>x[2]>=0&&x[2]<=384&&x[2]%128===0));
- const low=mock();
- drawAnimalBreath(low.c,44,0,.65,.5,2.85,.34,1,18,-9,1,.85);
- assert.ok(low.draws.filter(x=>x[0]==='img').length<=1);
- const noWinter=mock();drawAnimalBreath(noWinter.c,44,0,0,.5);
- assert.equal(noWinter.draws.length,0);
+
+ stage.breathLayer.begin();
+ stage.emitBreath(44,0,.65,.5,2.85,.34,1,18,-9,2,.85);
+ assert.ok(stage.breathLayer.count>=1&&stage.breathLayer.count<=2);
+ const source=stage.textures.entry(atlas).source;
+ for(let i=0;i<stage.breathLayer.count;i++){
+  const tex=stage.breathLayer.pool[i].texture;
+  assert.equal(tex.source,source);
+  assert.equal(tex.frame.width,128);
+  assert.equal(tex.frame.height,128);
+  assert.ok(tex.frame.x>=0&&tex.frame.x<=384&&tex.frame.x%128===0);
+ }
+
+ stage.breathLayer.begin();
+ stage.emitBreath(44,0,.65,.5,2.85,.34,1,18,-9,1,.85);
+ assert.ok(stage.breathLayer.count<=1);
+
+ stage.breathLayer.begin();
+ stage.emitBreath(44,0,0,.5);
+ assert.equal(stage.breathLayer.count,0);
 });
