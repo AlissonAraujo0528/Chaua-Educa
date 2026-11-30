@@ -57,12 +57,15 @@ test('hawk pose weights are continuous across every wing frame boundary',()=>{
  }
 });
 
-test('hawk extends its talons only near the player or on impact',()=>{
- const hawk={x:380,y:320,phase:'crossing',warning:0};
+test('hawk winds up early, shows its talons and recovers after passing the player',()=>{
+ const hawk={x:500,y:320,phase:'crossing',warning:0};
  assert.equal(hawkStrikeFrame(hawk,220,320),0);
- assert.equal(hawkStrikeFrame({...hawk,x:300},220,320),1);
+ assert.equal(hawkStrikeFrame({...hawk,x:355},220,320),1);
  assert.equal(hawkStrikeFrame({...hawk,x:245},220,320),2);
  assert.equal(hawkStrikeFrame({...hawk,x:200},220,320),3);
+ assert.equal(hawkStrikeFrame({...hawk,x:521},220,320),null);
+ assert.equal(hawkStrikeFrame({...hawk,x:130,phase:'leaving',harmless:true},220,320),3);
+ assert.equal(hawkStrikeFrame({...hawk,x:99,phase:'leaving',harmless:true},220,320),null);
  assert.equal(hawkStrikeFrame(hawk,220,160),null);
  assert.equal(hawkStrikeFrame({...hawk,warning:1},220,320),null);
  assert.equal(hawkStrikeFrame(hawk,220,160,true),2);

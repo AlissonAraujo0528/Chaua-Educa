@@ -40,6 +40,10 @@ import {AnimalWeather} from './animal-weather.mjs';
 import {drawSnowfall, drawSnowContact, snowRevealHeight, winterBreathSettings} from './winter-vfx.mjs';
 import {birdFoot, homePerchLayout, woodContactPosition} from './render.mjs';
 
+// Landing position measured on the illustrated branch.
+const REFUGE_PERCH_X = .404, REFUGE_PERCH_Y = .369;
+const REFUGE_TRUNK_SPLIT = .74;
+
 const TAU = Math.PI * 2;
 const ROUTE_LINE_DASH = Object.freeze([4, 8]);
 const WOOD_CRACK_SECONDS = .108;
@@ -279,8 +283,9 @@ export class PixiStage {
   this.shieldContainer.addChild(this.shieldAuraSprite, this.shieldSolidRing, this.shieldDashedRing, ...this.shieldLeaves);
   this.worldActorsInner.addChild(this.shieldContainer);
 
-  this.refugeView = new TreeSideView();
-  this.worldActorsInner.addChild(this.refugeView);
+  this.refugeView = new Sprite();
+  this.refugeTrunk = new Sprite();
+  this.worldActorsInner.addChild(this.refugeTrunk, this.refugeView);
 
   this.birdHolder = new Container();
   this.pepperTrail = new Sprite();
@@ -528,6 +533,8 @@ export class PixiStage {
   this.textures.woodFractureSheet();
   const strikeArt=actionSheets.get('hawk-strike');
   if(strikeArt)this.gpu.texture?.bind(this.textures.entry(strikeArt).full);
+  const refugeArt = images.get('flock-refuge');
+  if (refugeArt) this.gpu.texture?.bind(this.textures.entry(refugeArt).full);
   this.textures.leafTexture('#b0c16c', '#497e49', 75);
   this.textures.leafTexture('#a5b96b', '#47794b', 55);
   this.textures.leafTexture('#b8cc6d', '#79a05b', 16);
@@ -588,6 +595,7 @@ export class PixiStage {
   this.trailsGfx.visible = false;
   this.shieldContainer.visible = false;
   this.refugeView.visible = false;
+  this.refugeTrunk.visible = false;
   this.birdHolder.visible = false;
   this.fgLightningGfx.visible = false;
   this.homeForegroundContainer.visible = false;
@@ -1703,9 +1711,9 @@ export class PixiStage {
     }
     if (e.warning <= 0 && drawSprite) {
      const hit=game.state==='impact'&&game.endCause==='hawk'&&game.hit?.id===e.id;
-    const strike=hit?(game.hit.age<.15?2:3):
-     game.state==='playing'?hawkStrikeFrame(e,game.x,game.y):null;
-    this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
+     const strike=hit?(game.hit.age<.22?2:3):
+      game.state==='playing'?hawkStrikeFrame(e,game.x,game.y):null;
+     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
     }
    } else if (!e.collected && drawSprite) {
     this.drawPickup(e, game.elapsed, reduced, low, snow, wet);
@@ -1756,17 +1764,7 @@ export class PixiStage {
   }
   if (probe && probe.deep && auraAt) probe.end('render.shieldAura', auraAt, { active: !!(game.shield || game.invincible > 0) });
 
-  // Refuge
-  if (game.refuge) {
-   const f = FOREST_ART.lower[3], rs = 215 / (f.core[1] - f.core[0]);
-   const perch = f.perch;
-   const support = 320 + birdFoot(1.04);
-   this.renderLivingSide(this.refugeView, winterDisplayStage, {
-    x: game.refuge.x + 7 - (perch[0] - f.anchor[0]) * rs,
-    y: support - 4 - (perch[1] - f.anchor[1]) * rs,
-    width: 215, length: 900, variant: 3, snow, rain: wet
-   });
-  }
+  if (game.refuge) this.drawRefuge(game.refuge, view.portrait);
 
   // Player Chaua
   const isDefeated = (game.state === 'ended' && !game.won) || game.state === 'impact';
@@ -1967,6 +1965,28 @@ export class PixiStage {
     this.emitBreath(place.x + place.facing * mouthX, place.y + mouthY, breath.strength, breath.time, breath.period, breath.duration, -1, breath.speedX, breath.liftY, breath.puffs, breath.sizeMultiplier);
    }
   }
+ }
+
+ drawRefuge(refuge, portrait) {
+  const art = images.get('flock-refuge');
+  if (!art) return;
+  const width = portrait ? 455 : 500;
+  const scale = width / art.width;
+  const split = Math.round(art.height * REFUGE_TRUNK_SPLIT);
+  const x = refuge.x - width * REFUGE_PERCH_X;
+  const y = refuge.y + birdFoot(1.04) - art.height * scale * REFUGE_PERCH_Y;
+  const trunkY = y + split * scale;
+  const sprite = this.refugeView;
+  sprite.texture = this.textures.frame(art, 0, 0, art.width, split);
+  sprite.position.set(x, y);
+  sprite.setSize(width, split * scale);
+  sprite.visible = true;
+  // Extend the bare trunk below the illustrated branches without distorting the flock.
+  const trunk = this.refugeTrunk;
+  trunk.texture = this.textures.frame(art, 0, split, art.width, art.height - split);
+  trunk.position.set(x, trunkY);
+  trunk.setSize(width, Math.max((art.height - split) * scale, HEIGHT + 40 - trunkY));
+  trunk.visible = true;
  }
 
  drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null) {

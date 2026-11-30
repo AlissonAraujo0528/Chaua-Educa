@@ -34,20 +34,20 @@ test('all authored tree variants extend continuously via mirrored TilingSprite w
   assert.equal(side.bark.texture.height,192,'repeat a complete reflected 96px bark tile in WebGL');
  }
 });
-test('refuge branch uses a measured wood contact, not an unrelated rectangle',async t=>{
+test('the refuge anchors the illustrated perch under the player without stretching the birds',async t=>{
  const {stage}=await createNodePixiStage(t);
- const backup=new Map(images);t.after(()=>{images.clear();for(const [k,v] of backup)images.set(k,v)});
- images.set('trees-lower',{width:1024,height:1024,naturalWidth:1024,naturalHeight:1024});
- const f=FOREST_ART.lower[3],rs=215/(f.core[1]-f.core[0]),perch=f.perch,support=357+birdFoot(1.04);
- stage.renderLivingSide(stage.refugeView,undefined,{
-  x:330+7-(perch[0]-f.anchor[0])*rs,
-  y:support-4-(perch[1]-f.anchor[1])*rs,
-  width:215,length:900,variant:3
- });
- const cap=stage.refugeView.cap,scale=cap.width/f.content[2];
- const x=cap.x+(perch[0]-f.content[0])*scale,y=cap.y+(perch[1]-f.content[1])*scale;
- assert.ok(Math.abs(x-337)<1e-6);
- assert.ok(Math.abs(y-(support-4))<1e-6);
+ t.after(()=>images.delete('flock-refuge'));
+ images.set('flock-refuge',{width:1088,height:816,naturalWidth:1088,naturalHeight:816});
+ for(const portrait of [true,false]){
+  stage.drawRefuge({x:330,y:320},portrait);
+  const sprite=stage.refugeView,scale=sprite.width/1088;
+  assert.equal(sprite.visible,true);
+  assert.ok(Math.abs(sprite.x+1088*.404*scale-330)<1e-6);
+  assert.ok(Math.abs(sprite.y+816*.369*scale-(320+birdFoot(1.04)))<1e-6);
+  assert.ok(Math.abs(sprite.height/sprite.texture.height-scale)<1e-6);
+  assert.ok(Math.abs(stage.refugeTrunk.y-(sprite.y+sprite.height))<1e-6);
+  assert.ok(stage.refugeTrunk.y+stage.refugeTrunk.height>=640);
+ }
 });
 test('official A2 snake uses artwork-aligned masks, not v7 animated fallback',()=>{
  for(const phase of ['watching','warning','windup','striking','recovering'])for(let age=0;age<5;age+=.07){

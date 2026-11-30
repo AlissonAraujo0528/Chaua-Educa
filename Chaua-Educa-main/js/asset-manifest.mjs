@@ -32,6 +32,7 @@ export const BASE_ASSETS=Object.freeze({
   ['trees-'+kind+'-snow-04',asset(winterPath+'trees-'+kind+'-snow-04.webp',1024,1024,framesOf(FOREST_ART[kind]))],
  ])),
  forest:asset('../assets/v3/forest.webp',1920,1080),
+ 'flock-refuge':asset('../assets/v10/refugio-do-bando.webp',1088,816),
  feather:asset('../assets/v4/feather.webp',384,384),
  shield:asset('../assets/v4/shield.webp',384,384),
  'tree-variants':grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),

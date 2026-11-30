@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.7
+
+- Exige os quatro trechos e 1.000 pontos para vencer, com oportunidades de pontuar no último trecho.
+- Mostra quatro chauás esperando pelo jogador na árvore do refúgio.
+- Antecipa a preparação do bote, prolonga as poses e aumenta a presença dos trovões.
+
 ## 1.1.6
 
 - Adiciona quatro poses ao bote do gavião com uma folha própria.

@@ -33,7 +33,7 @@ const root=process.env.GAME_URL||'http://127.0.0.1:5501/',out=process.env.SCREEN
    r.game(g,false,44);return {state:g.state,impactContact:g.impactContact};
   },mode);if(mode==='impact')assert.ok(metrics.impactContact);await art.screenshot({path:path.join(out,name+'.png')});
  }
- // The refuge contains the player only, not scaled-down copies on a plank.
+ // The flock is part of the refuge art; the player still renders independently.
  const count=await art.evaluate(async()=>{
   const {images}=await import('/js/assets.mjs'),{actionSheets}=await import('/js/action-sheets.mjs'),{r,stage,Game}=window.scene,g=new Game();
   g.state='playing';g.refuge={x:330,y:320};g.entities=[];
@@ -42,8 +42,10 @@ const root=process.env.GAME_URL||'http://127.0.0.1:5501/',out=process.env.SCREEN
   const oldTex=images.get('chaua-atlas')?stage.textures.entry(images.get('chaua-atlas')):null;
   const current=stage.birdHolder.visible&&stage.birdPair.base.visible&&stage.birdPair.base.texture.source===flightTex?.source?1:0;
   const old=(stage.homeForegroundContainer.visible||(oldTex&&stage.birdPair.base.texture.source===oldTex.source))?1:0;
-  return {current,old};
- });assert.deepEqual(count,{current:1,old:0},'one current static flight pose, no old miniature birds');
+  const refugeTex=stage.textures.entry(images.get('flock-refuge'));
+  const flock=stage.refugeView.visible&&stage.refugeTrunk.visible&&stage.refugeView.texture.source===refugeTex.source;
+  return {current,old,flock};
+ });assert.deepEqual(count,{current:1,old:0,flock:true},'authored flock and an independent player sprite');
  const penetration=await art.evaluate(async()=>{
   const {woodContactPosition}=await import('/js/render.mjs'),{impactPose}=await import('/js/motion.mjs');
   const offscreen=document.createElement('canvas');offscreen.width=1440;offscreen.height=960;
@@ -68,5 +70,5 @@ const root=process.env.GAME_URL||'http://127.0.0.1:5501/',out=process.env.SCREEN
   }finally{dispose();}
   return overlapping;
  });assert.equal(penetration,0,'visible bird pixels enter the wood after contact');
- await art.close();assert.deepEqual(errors,[]);console.log('PASS redesigned Chauapedia: three sizes, readable cards, detail, food tab, keyboard, back focus, sources and no missing resources');console.log('PASS close buttons, landscape touch viewport, organic-world screenshots, refuge without miniature birds and fatal-contact rendering');
+ await art.close();assert.deepEqual(errors,[]);console.log('PASS redesigned Chauapedia: three sizes, readable cards, detail, food tab, keyboard, back focus, sources and no missing resources');console.log('PASS close buttons, landscape touch viewport, organic-world screenshots, refuge with flock artwork and fatal-contact rendering');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
