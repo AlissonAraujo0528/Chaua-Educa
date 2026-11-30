@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SPRITES} from '../Chaua-Educa-main/js/sprite-data.mjs';
-import {CLIPS,sequence,birdAnimation,hawkAnimation,placeWarnings} from '../Chaua-Educa-main/js/animation.mjs';
+import {CLIPS,sequence,birdAnimation,hawkAnimation,placeWarnings,refugeLandingPose} from '../Chaua-Educa-main/js/animation.mjs';
 import {Game} from '../Chaua-Educa-main/js/engine.mjs';
 import {snakeA2Pose} from '../Chaua-Educa-main/js/snake-a2.mjs';
 
@@ -45,5 +45,20 @@ test('flight draws a single complete pose instead of translucent duplicate wings
   for(const clip of [birdAnimation({wing:i/200}),hawkAnimation({id:3},i/100)]){
    assert.equal(clip.frame,clip.next);assert.equal(clip.blend,0);
   }
+ }
+});
+
+test('the refuge landing flares, then holds the contact point through the result transition',()=>{
+ const refuge={x:330,y:320};
+ const pose=(progress,reduced)=>refugeLandingPose(progress,350,220,refuge,reduced);
+ assert.deepEqual(pose(0),{x:220,y:350,angle:-0,progress:0});
+ const braking=pose(.4);
+ assert.equal(braking.x,275);
+ assert.ok(braking.y<320&&braking.angle<0);
+ for(const poseAtContact of [pose(.8),pose(1),pose(0,true)]){
+  assert.equal(poseAtContact.x,refuge.x);
+  assert.equal(poseAtContact.y,refuge.y);
+  assert.ok(Math.abs(poseAtContact.angle)<1e-8);
+  assert.equal(poseAtContact.progress,1);
  }
 });

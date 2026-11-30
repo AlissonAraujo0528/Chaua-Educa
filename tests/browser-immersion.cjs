@@ -46,6 +46,18 @@ const root=process.env.GAME_URL||'http://127.0.0.1:5501/',out=process.env.SCREEN
   const flock=stage.refugeView.visible&&stage.refugeTrunk.visible&&stage.refugeView.texture.source===refugeTex.source;
   return {current,old,flock};
  });assert.deepEqual(count,{current:1,old:0,flock:true},'authored flock and an independent player sprite');
+ const perch=await art.evaluate(()=>{
+  const {r,stage,Game}=window.scene,g=new Game();
+  g.state='arrival';g.refuge={x:330,y:320};g.y=350;
+  g.arrival={offset:55,age:.64,fromY:350};
+  r.game(g,false,44);
+  const braking={x:stage.birdHolder.x,y:stage.birdHolder.y,angle:stage.birdHolder.rotation};
+  g.arrival.age=1.4;
+  r.game(g,false,44);
+  return {braking,contact:{x:stage.birdHolder.x,y:stage.birdHolder.y}};
+ });
+ assert.ok(perch.braking.x<330&&perch.braking.y<320&&perch.braking.angle<0);
+ assert.deepEqual(perch.contact,{x:330,y:320});
  const penetration=await art.evaluate(async()=>{
   const {woodContactPosition}=await import('/js/render.mjs'),{impactPose}=await import('/js/motion.mjs');
   const offscreen=document.createElement('canvas');offscreen.width=1440;offscreen.height=960;

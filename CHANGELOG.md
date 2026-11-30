@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.8
+
+- Dá ao Chauá uma freada antes do pouso e mantém a pose no galho até a tela de resultado.
+
 ## 1.1.7
 
 - Exige os quatro trechos e 1.000 pontos para vencer, com oportunidades de pontuar no último trecho.

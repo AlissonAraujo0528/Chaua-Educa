@@ -19,7 +19,8 @@ import {FOODS} from './foods.mjs';
 import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
 import {parrotAction, hawkStrikeFrame, ACTION_TIMINGS} from './action-states.mjs';
 import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
-import {birdAnimation, hawkAnimation} from './animation.mjs';
+import {birdAnimation, hawkAnimation, refugeLandingPose} from './animation.mjs';
+import {ARRIVAL_SECONDS} from './journey.mjs';
 import {hawkAngle} from './collision.mjs';
 import {predictedHawkY} from './animals.mjs';
 import {HAWK_ART} from './hawk-geometry.mjs';
@@ -1772,13 +1773,18 @@ export class PixiStage {
    ? Math.max(0, Math.min(1, (ACTION_TIMINGS.parrotImpact - (game.impactRemaining || 0)) / ACTION_TIMINGS.parrotRecoil))
    : (game.state === 'ended' && !game.won ? 1 : 0);
   const contact = woodContactPosition(game, impactProg, reduced);
+  const arrival = game.arrival && game.refuge && !game.won ? game.arrival : null;
+  const landing = arrival
+   ? refugeLandingPose(arrival.age / ARRIVAL_SECONDS, arrival.fromY, game.x - arrival.offset, game.refuge, reduced)
+   : null;
   const birdAt = probe && probe.deep ? probe.begin('render.bird') : 0;
   this.drawBirdLayer({
-   x: contact.x, y: contact.y, scale: 1.04, perched: game.state === 'ended' && game.won,
-   cold: winter, angle: game.angle, wing: reduced ? .2 : game.wing,
+   x: landing?.x ?? contact.x, y: landing?.y ?? contact.y, scale: 1.04,
+   perched: (game.state === 'ended' && game.won) || landing?.progress === 1,
+   cold: winter, angle: landing?.angle ?? game.angle, wing: reduced ? .2 : game.wing,
    time: (game.state === 'impact' || (game.state === 'ended' && game.won)) ? visualTime : sceneTime,
-   landing: game.arrival && !game.won ? Math.min(1, game.arrival.age / 1.6) : null,
-   reaction: game.collectPulse, flapImpulse: game.flapImpulse || 0, vy: game.vy || 0, reduced,
+   landing: landing && landing.progress < 1 ? landing.progress : null,
+   reaction: landing ? 0 : game.collectPulse, flapImpulse: game.flapImpulse || 0, vy: game.vy || 0, reduced,
    shieldHitAge: game.hit && game.invincible > 0 ? game.hit.age : null,
    defeated: isDefeated, impactProgress: impactProg, turbo: (game.pepper || 0) > 0,
    stamina: game.stamina !== undefined ? game.stamina : 1, won: game.state === 'ended' && game.won,
