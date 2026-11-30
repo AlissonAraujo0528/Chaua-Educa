@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- Dá mais presença aos trovões na mixagem da tempestade.
+- Substitui gotas com cabeça redonda por riscos finos e afunilados no atlas da chuva.
+
 ## 1.1.3
 
 - Remove as chamas do turbo e as setas de aviso de ataques.

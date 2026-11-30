@@ -190,31 +190,25 @@ export class PixiTextureBank {
    g.scaleTransform(scale, scale);
    for (let row = 0; row < bands.length; row++) {
     const { foreground, depth } = bands[row];
-    const strokeMain = foreground ? '#e5f8ff' : '#c4e4f0';
+    const color = foreground ? '#dff5ff' : '#b9deee';
     const baseLen = (foreground ? 10 : 6) + depth * 8;
-    const baseRad = (foreground ? .95 : .48) + depth * .52;
-    const lwOuter = foreground ? 2.1 : 1.1 + depth * .75;
-    const lwInner = foreground ? 1.15 : .65 + depth * .4;
+    const halfWidth = foreground ? .74 : .35 + depth * .33;
     for (let variant = 0; variant < 3; variant++) {
      const length = baseLen + variant * 1.5;
-     const radius = baseRad + variant * .08;
-     const sideways = tilt * length;
-     const tipX = sideways * .42;
-     const tx = variant * cellW + ox;
-     const ty = row * cellH + oy;
-     g.beginPath();
-     g.moveTo(tx, ty);
-     g.quadraticCurveTo(tx + sideways * .22, ty + length * .5, tx + tipX, ty + length);
-     g.stroke({ color: '#305768', width: lwOuter, cap: 'round' });
-     g.beginPath();
-     g.moveTo(tx, ty);
-     g.quadraticCurveTo(tx + sideways * .22, ty + length * .5, tx + tipX, ty + length);
-     g.stroke({ color: strokeMain, width: lwInner, cap: 'round' });
-     g.save();
-     g.translateTransform(tx + tipX, ty + length);
-     g.rotateTransform(-0.1);
-     g.ellipse(0, 0, radius, radius * 1.28).fill(strokeMain);
-     g.restore();
+     const radius = halfWidth + variant * .06;
+     const sway = tilt * length;
+     const end = sway * .42;
+     const x = variant * cellW + ox;
+     const y = row * cellH + oy;
+     // A single tapered streak, with the head formed by the end of the same path.
+     g.beginPath()
+      .moveTo(x, y)
+      .quadraticCurveTo(x + sway * .22 + radius, y + length * .57, x + end + radius, y + length - 1)
+      .quadraticCurveTo(x + end + radius * .55, y + length, x + end, y + length)
+      .quadraticCurveTo(x + end - radius * .6, y + length, x + end - radius, y + length - 1)
+      .quadraticCurveTo(x + sway * .20 - radius, y + length * .57, x, y)
+      .closePath()
+      .fill({ color, alpha: foreground ? .92 : .78 });
     }
    }
    container.addChild(g);

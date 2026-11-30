@@ -7,7 +7,7 @@ import {createNodePixiStage} from './helpers/pixi-node.mjs';
 
 function fakeAudioContext(){
  const ctx={sampleRate:48000,currentTime:0,state:'running',events:[],decodeCalls:0,bufferCalls:0};
- const param=()=>({value:0,setTargetAtTime(){},setValueAtTime(value){this.value=value;},cancelScheduledValues(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+ const param=()=>({value:0,setTargetAtTime(){},setValueAtTime(value){this.value=value;},cancelScheduledValues(){},linearRampToValueAtTime(value){this.value=value;},exponentialRampToValueAtTime(){}});
  const node=()=>{const n={gain:param(),frequency:param(),playbackRate:param(),connect(){return n;},disconnect(){}};return n;};
  ctx.destination=node();
  ctx.createGain=node;ctx.createBiquadFilter=node;
@@ -145,6 +145,17 @@ test('storm illumination covers the entire flight with Pixi screen blend and cor
   stage.renderGame(g.visual(1),960,640,1,true,time,{});
   assert.equal(stage.fgLightningGfx.visible,false,'reduced motion must suppress the flash');
  }finally{setWeatherMode(prevWeather);}
+});
+
+test('thunder is boosted above its old mix ceiling without exceeding the new cap',async()=>{
+ const {audio}=await harness();
+ audio.playThunder(1,{index:0,amplitude:1});
+ const [near]=audio.thunderVoices;
+ assert.ok(near.gain.gain.value>.72&&near.gain.gain.value<=.88);
+ audio.playThunder(.5,{index:0,amplitude:1});
+ const [,distant]=audio.thunderVoices;
+ assert.ok(distant.gain.gain.value<near.gain.gain.value);
+ assert.equal(audio.master.gain.value,audio.volume);
 });
 
 test('all thunder pitch extremes preserve the requested short/medium/long ranges',async()=>{

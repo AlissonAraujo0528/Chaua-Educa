@@ -14,6 +14,7 @@ const THUNDER_CLIPS = Object.freeze([
     Object.freeze({offset: .04, duration: 2.45, delay: .54, gain: .53}) // long: ~2.38–2.53 s
 ]);
 
+const THUNDER_MIX_BOOST = 1.24;
 const SHORT_VOLUME_TYPES = new Set(['countdown','snake-warning','hawk-warning','feather-end','pepper-end']);
 
 // Local wind ambience plus two CC0 real thunder recordings. No synthesized thunder crackle.
@@ -157,7 +158,7 @@ export class ForestAudio {
             const usable=Math.max(.1,Math.min(clip.duration,this.thunderBuffer.duration-clip.offset));
             const playbackRate=Math.max(.97,Math.min(1.03,1+((strike.pitch??1)-1)*.28));
             const start=now+clip.delay;
-            const gainValue=Math.min(.72,Math.max(.04,storm*clip.gain*(strike.amplitude??1)));
+            const gainValue=Math.min(.88,Math.max(.04,storm*clip.gain*(strike.amplitude??1)*THUNDER_MIX_BOOST));
             const source=c.createBufferSource(),gain=c.createGain();
             source.buffer=this.thunderBuffer;
             source.playbackRate.setValueAtTime(playbackRate,now);
