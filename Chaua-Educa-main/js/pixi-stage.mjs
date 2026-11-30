@@ -1816,8 +1816,7 @@ export class PixiStage {
     if(p.shieldShard){
      this.gameplayChipLayer.emit(chipTex,p.x,p.y,p.size/16,.55,p.rotation+Math.PI/2,alpha,0xc3ed97,.5,.5);
     } else if(p.waterImpact){
-     const frame=Math.min(11,5+Math.floor((1-alpha)*7));
-     drawWater(this.actorWeatherSink,frame,p.x,p.y,p.size,alpha);
+     drawWater(this.actorWeatherSink,5,p.x,p.y,p.size,alpha);
     } else if (p.feather) {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.featherTexture(p.color);
@@ -2027,7 +2026,7 @@ export class PixiStage {
    bird.texture = this.textures.frame(atlas,sx,sy,sw,sh);
    bird.anchor.set(.53,(frame.content[1]+frame.content[3]-4)/sh);
    bird.position.set(x+width*u,y+art.height*scale*v);
-   bird.setSize(width*.185,width*.185);
+   bird.setSize(width*.24,width*.24);
    bird.scale.x = Math.abs(bird.scale.x)*direction;
    bird.rotation = i===0 ? .22*Math.sin(Math.PI*nod)**2 : 0;
    bird.visible = true;

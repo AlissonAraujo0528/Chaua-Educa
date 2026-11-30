@@ -67,7 +67,7 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
  assert.ok(usedUrls.some(url=>url.endsWith('/tree-variants.webp')));
  assert.ok(usedUrls.some(url=>url.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
  assert.ok(usedUrls.some(url=>url.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
- assert.ok(usedUrls.some(url=>url.endsWith('/hawk/animations/strike.webp')));
+ assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith('/hawk/animations/strike.webp')));
  assert.equal(images.size,STARTUP_ASSET_KEYS.length);
 });
 test('snake collision follows lower trunk and clears after shield retreat',()=>{
