@@ -16,6 +16,7 @@ export const ACTION_SHEET_DEFS=Object.freeze({
  'parrot-flight':grid('../public/parrot/fly/flight.webp',4,2,256),
  'parrot-impact':grid('../public/parrot/animations/impact.webp',3,2,256),
  'hawk-flight':grid('../public/hawk/fly/flight.webp',4,2,320),
+ 'hawk-strike':grid('../public/hawk/animations/strike.webp',2,2,320),
  'hawk-stunned':grid('../public/hawk/animations/stunned.webp',3,2,320),
 });
 export const SNAKE_A2_GRID=Object.freeze({columns:4,rows:2,cell:384,anchorX:192,anchorY:352});

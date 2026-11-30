@@ -30,7 +30,7 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
    else if(value.includes('/public/parrot/fly/')){this.naturalWidth=1024;this.naturalHeight=512;this.width=1024;this.height=512;}
    else if(value.includes('/public/parrot/animations/')){this.naturalWidth=768;this.naturalHeight=512;this.width=768;this.height=512;}
    else if(value.includes('/public/hawk/fly/')){this.naturalWidth=1280;this.naturalHeight=640;this.width=1280;this.height=640;}
-   else if(value.includes('/public/hawk/animations/')){this.naturalWidth=960;this.naturalHeight=640;this.width=960;this.height=640;}
+   else if(value.includes('/public/hawk/animations/stunned.webp')){this.naturalWidth=960;this.naturalHeight=640;this.width=960;this.height=640;}
    queueMicrotask(()=>this.onload?.());}
  };
  const {stage}=await createNodePixiStage(t);
@@ -65,12 +65,14 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
  // Inclined dive intentionally uses its own authored v6 pose.
  stage.drawHawk(stage.hawkPool.acquire()._slot,{kind:'hawk',id:8,x:700,y:320,warning:0,dive:true,startX:900,startY:320,targetX:200,targetY:200},1,false,0,0,false,0,stage.animalWeather);
  r.setQuality('low');r.game(g,false);assert.equal(r.dpr,1);
+ stage.drawHawk(stage.hawkPool.acquire()._slot,actor,1,false,0,0,false,0,stage.animalWeather,2);
  const usedUrls=[...images.values(),...actionSheets.values()].filter(img=>stage.textures.entries.has(img)).map(img=>img.url);
  for(const name of ['forest','chaua-atlas','hawk-atlas','shield','feather'])
   assert.ok(usedUrls.some(url=>url.endsWith(`/${name}.webp`)),`${name} must be rendered`);
  assert.ok(usedUrls.some(url=>url.endsWith('/tree-variants.webp')));
  assert.ok(usedUrls.some(url=>url.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
  assert.ok(usedUrls.some(url=>url.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
+ assert.ok(usedUrls.some(url=>url.endsWith('/hawk/animations/strike.webp')));
  assert.equal(images.size,STARTUP_ASSET_KEYS.length);
 });
 test('snake collision follows lower trunk and clears after shield retreat',()=>{

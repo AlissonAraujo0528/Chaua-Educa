@@ -31,13 +31,15 @@ export function parrotAction(p = {}) {
  return {state:wing>0?'flapping':'gliding',sheet:'parrot-flight',
    frame:wing>0?frame(8,1-wing):3,progress:wing>0?1-wing:t};
 }
-// The legacy sheet includes an open-wing pose with talons extended.
+// Select the authored attack frames without changing the hawk collision shape.
 export function hawkStrikeFrame(hawk,playerX,playerY,hit=false){
  if(hawk.retreat||hawk.harmless||hawk.warning>0)return null;
- if(hit)return 12;
+ if(hit)return 2;
  const approach=hawk.x-playerX;
- if(hawk.phase!=='crossing'||approach<0||approach>175||Math.abs(hawk.y-playerY)>105)return null;
- return approach>110?13:12;
+ if(hawk.phase!=='crossing'||approach< -48||approach>175||Math.abs(hawk.y-playerY)>105)return null;
+ if(approach<0)return 3;
+ if(approach<=65)return 2;
+ return approach<=110?1:0;
 }
 export function hawkAction(e={},time=0,reduced=false) {
  if(reduced||e.warning>0)return null;

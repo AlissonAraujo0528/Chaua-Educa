@@ -34,7 +34,7 @@ import {TREE_CELL, TREE_CAP_Y, TREE_CORE_WIDTH, TREE_VARIANT_INDEX, TREE_SPLICES
 import {advanceFlightCamera, flightViewport} from './viewport.mjs';
 import {journeyRain, journeyStorm, journeyWind, flightGust, journeyFog, lightningFlashStrength, drawJourneyRain, drawForegroundRain, drawSurfaceRainImpacts, drawWindGusts} from './weather.mjs';
 import {lightningStrikeAt} from './lightning.mjs';
-import {TreeDrips} from './weather-art.mjs';
+import {drawWater, TreeDrips} from './weather-art.mjs';
 import {WeatherMotion} from './weather-motion.mjs';
 import {AnimalWeather} from './animal-weather.mjs';
 import {drawSnowfall, drawSnowContact, snowRevealHeight, winterBreathSettings} from './winter-vfx.mjs';
@@ -42,6 +42,7 @@ import {birdFoot, homePerchLayout, woodContactPosition} from './render.mjs';
 
 const TAU = Math.PI * 2;
 const ROUTE_LINE_DASH = Object.freeze([4, 8]);
+const WOOD_CRACK_SECONDS = .108;
 const HAWK_LINE_DASH = Object.freeze([6, 8]);
 const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
 const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
@@ -524,6 +525,9 @@ export class PixiStage {
   this.textures.shieldDashedRingTexture();
   this.textures.pepperTexture();
   this.textures.pepperTrailTexture();
+  this.textures.woodFractureSheet();
+  const strikeArt=actionSheets.get('hawk-strike');
+  if(strikeArt)this.gpu.texture?.bind(this.textures.entry(strikeArt).full);
   this.textures.leafTexture('#b0c16c', '#497e49', 75);
   this.textures.leafTexture('#a5b96b', '#47794b', 55);
   this.textures.leafTexture('#b8cc6d', '#79a05b', 16);
@@ -1048,7 +1052,7 @@ export class PixiStage {
    sideView.scale.set(1, syFactor);
   }
 
-  const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE && !upper && breakAge === undefined ? precomposedSnowStage(snow) : 0;
+  const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE && !upper ? precomposedSnowStage(snow) : 0;
   if (!upper && breakAge === undefined) maybePrefetchFirstWinterStage(snow, precomposedLevel);
   const capArt = resolveWinterCapArt({ winterDisplayStage }, 'special', precomposedLevel, index);
   const packed = capArt?.packed ?? null;
@@ -1061,7 +1065,7 @@ export class PixiStage {
   const left = -TREE_CELL * scale / 2;
   const barkTex = this.variantBarkTexture(image, index);
 
-  if (breakAge === undefined || breakAge < .055) {
+  if (breakAge === undefined || breakAge < WOOD_CRACK_SECONDS) {
    const reach = Math.max(join, Math.min(1000, Number.isFinite(visibleReach) ? visibleReach : 1000)) - join;
    if (reach > 0) {
     sideView.bark.visible = true;
@@ -1134,23 +1138,21 @@ export class PixiStage {
     }
    }
 
-   if (breakAge !== undefined) {
-    sideView.fracture.visible = true;
-    sideView.fracture.clear()
-     .moveTo(-9, 6).lineTo(2, 23).lineTo(-5, 39).lineTo(11, 57).lineTo(2, 83)
-     .stroke({ color: '#2b180e', width: 3.5, cap: 'round', join: 'round' })
-     .moveTo(2, 23).lineTo(-14, 30).lineTo(-22, 38)
-     .moveTo(-5, 39).lineTo(12, 44).lineTo(21, 56)
-     .moveTo(11, 57).lineTo(-3, 69)
-     .stroke({ color: '#3e2723', width: 1.8, cap: 'round', join: 'round' })
-     .moveTo(-8, 8).lineTo(3, 24).lineTo(-4, 40).lineTo(12, 58)
-     .stroke({ color: '#8d6e63', width: 1 });
+   if (breakAge !== undefined && index < 2) {
+    const frame=Math.min(2,Math.floor(breakAge/WOOD_CRACK_SECONDS*3));
+    const atlas=this.textures.woodFractureSheet();
+    sideView.crack.visible=true;
+    sideView.crack.texture=this.textures.frame(atlas,frame*TREE_CELL,index*TREE_CELL+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y);
+    sideView.crack.position.set(left,0);
+    sideView.crack.setSize(TREE_CELL*scale,join);
    }
   } else {
-   const elapsed = breakAge - .055;
-   sideView.alpha = Math.max(0, 1 - elapsed / .26);
+   const elapsed = breakAge - WOOD_CRACK_SECONDS;
+   sideView.alpha = Math.max(0, 1 - elapsed / .24);
    sideView.shardsGroup.visible = true;
-   const capTex = this.textures.frame(image, sx, sy + TREE_CAP_Y, TREE_CELL, splice - TREE_CAP_Y);
+   const capTex = preparedVariant && packed
+    ? this.textures.frame(preparedVariant,packed[1],packed[2]+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y)
+    : this.textures.frame(image,sx,sy+TREE_CAP_Y,TREE_CELL,splice-TREE_CAP_Y);
    const edges = [-TREE_CELL * scale / 2, -19, 19, TREE_CELL * scale / 2];
    for (let i = 0; i < 3; i++) {
     const dir = i - 1;
@@ -1701,7 +1703,8 @@ export class PixiStage {
     }
     if (e.warning <= 0 && drawSprite) {
      const hit=game.state==='impact'&&game.endCause==='hawk'&&game.hit?.id===e.id;
-    const strike=hawkStrikeFrame(e,game.x,game.y,hit);
+    const strike=hit?(game.hit.age<.15?2:3):
+     game.state==='playing'?hawkStrikeFrame(e,game.x,game.y):null;
     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
     }
    } else if (!e.collected && drawSprite) {
@@ -1788,6 +1791,7 @@ export class PixiStage {
 
   // Gameplay particles & AnimalWeather
   const partAt = probe && probe.deep ? probe.begin('render.particles') : 0;
+  this.actorWeatherSink.worldMode = true;
   if (!reduced && game.particles.length) {
    const limit = low ? Math.min(32, game.particles.length) : game.particles.length;
    const discTex = this.textures.circleDiscTexture();
@@ -1796,7 +1800,10 @@ export class PixiStage {
    for (let i = 0; i < limit; i++) {
     const p = game.particles[i];
     const alpha = Math.max(0, p.life / (p.maxLife ?? .7));
-    if (p.feather) {
+    if(p.waterImpact){
+     const frame=Math.min(11,5+Math.floor((1-alpha)*7));
+     drawWater(this.actorWeatherSink,frame,p.x,p.y,p.size,alpha);
+    } else if (p.feather) {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.featherTexture(p.color);
      sp.anchor.set(12 / 24, 14 / 30);
@@ -1965,10 +1972,10 @@ export class PixiStage {
  drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null) {
   if (!images.has('hawk-atlas')) { slot.holder.visible = false; return; }
   const angle = hawkAngle(e);
-  const clip = strike===null?hawkAnimation(e,time,reduced):{frame:strike,next:strike,blend:0};
+  const clip = hawkAnimation(e,time,reduced);
   const cAngle = e.retreat ? 0 : angle;
   const pres = hawkPresentation(e, time, reduced, this.hawkPresScratch);
-  const action = strike===null?pres.action:null;
+  const action = strike===null?pres.action:{sheet:'hawk-strike',frame:strike};
   slot.holder.position.set(e.x, e.y + pres.offsetY);
   slot.holder.rotation = cAngle + pres.angle;
   slot.orbitStars.visible = false;
@@ -2002,9 +2009,9 @@ export class PixiStage {
     ? { sheet: action.sheet, frame: (action.blend ?? 0) < .5 ? action.frame : (action.next ?? action.frame), rect: [-HAWK_ART.size / 2, -HAWK_ART.size / 2, HAWK_ART.size, HAWK_ART.size] }
     : { sheet: 'hawk', frame: clip.blend < .5 ? clip.frame : clip.next, rect: [-192 * HAWK_ART.atlasScale, -192 * HAWK_ART.atlasScale, 384 * HAWK_ART.atlasScale, 384 * HAWK_ART.atlasScale] },
    moving: !!e.dive || !!action && action.frame >= 2 && action.frame <= 4,
-   hidden: !!e.retreat || e.warning > 0
+   hidden: !!e.retreat || e.warning > 0 || strike!==null
   });
-  if (cold > .18 && !e.retreat && !(e.warning > 0)) {
+  if (cold > .18 && !e.retreat && !(e.warning > 0) && strike===null) {
    const breath = winterBreathSettings('hawk', cold, time, { low, reduced, activity: e.dive ? .75 : 0, seed: e.id || 0 });
    if (breath) {
     const rot = cAngle + pres.angle;

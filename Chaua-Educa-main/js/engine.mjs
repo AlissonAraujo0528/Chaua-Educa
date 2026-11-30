@@ -396,7 +396,7 @@ export class Game {
         }
         const boundary = entity.kind === 'boundary' ? entity.side : null;
         this.hit = boundary ? null : {id:host.id, age:0,attackType:entity.kind==='snake'?host.snake?.attackType:undefined};
-        let snowyContact=false;
+        let surfaceImpact=false;
         if (!animal && !boundary && host.kind === 'wood') {
             const top=host.hitSide==='top';
             const edge=top?host.top:host.bottom;
@@ -407,9 +407,12 @@ export class Game {
             const high=low+(host.hitRect?.w??170);
             const x=Math.max(low,Math.min(high,this.x));
             const y=Number.isFinite(contactY)?contactY:this.y;
-            snowyContact=!this.reducedMotion&&(this.surfaceWeather?.snow??0)>=1/15&&
+            const snowyContact=!this.reducedMotion&&(this.surfaceWeather?.snow??0)>=1/15&&
                 (host.hitPart==='living-branch'||Math.abs(this.y-edge)<45);
+            const wetContact=!this.reducedMotion&&(this.surfaceWeather?.wet??0)>.25;
+            surfaceImpact=snowyContact||wetContact;
             if(snowyContact)this.snowImpact(x,y,top);
+            else if(wetContact)this.waterImpact(x,y,top);
             this.hit.side = host.hitSide;
             if (host.fragileSide === host.hitSide && host.fragileSide) {
                 host.broken = true;
@@ -443,8 +446,8 @@ export class Game {
                 if (entity.hitPart === 'dry-branch') {
                     entity.dryBranchBroken = true;
                     if(!this.reducedMotion)this.woodBurst(host.hitRect?.x??this.x,host.hitRect?.y??this.y);
-                    if(!snowyContact)this.leafBurst(this.x,host.bottom||this.y,8);
-                } else if (!host.broken&&!snowyContact) {
+                    if(!surfaceImpact)this.leafBurst(this.x,host.bottom||this.y,8);
+                } else if (!host.broken&&!surfaceImpact) {
                     this.burst(this.x, this.y, '#9aba67', 8);
                     this.leafBurst(this.x, entity.hitSide === 'top' ? host.top : host.bottom, 10);
                 }
@@ -672,6 +675,15 @@ export class Game {
         }
     }
 
+    waterImpact(x,y,upper) {
+        for(let i=0;i<8;i++){
+            const spread=(i-3.5)/3.5;
+            const life=.27+(i%3)*.06;
+            this.particle({x,y,vx:spread*(70+i*5)-18,vy:upper?30+i*9:-105+i*8,
+                life,maxLife:life,size:4+i%3,waterImpact:true});
+        }
+    }
+
     advanceEffects(dt) {
         this.collectPulse=Math.max(0,this.collectPulse-dt);
         this.powerFade=Math.max(0,this.powerFade-dt);
@@ -704,6 +716,7 @@ export class Game {
             if(Number.isFinite(p.rotation))p.prevRotation=p.rotation;
             p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
             if(p.snowDust)p.vy+=155*dt;
+            if(p.waterImpact)p.vy+=380*dt;
             if(p.feather||p.chip||p.seed) {p.vy+=(p.chip?380:p.seed?320:210)*dt;p.rotation+=p.spin*dt;}
             if(!(p.life>0))deadParticles=true;
         }

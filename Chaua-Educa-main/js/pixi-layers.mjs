@@ -146,6 +146,29 @@ export class PixiTextureBank {
   });
  }
 
+ woodFractureSheet() {
+  // Each transparent frame is aligned to the 256px cell of the original trunk.
+  // Rows follow the rotten/hollow variants in the authored atlas.
+  return this.bakeRenderTexture('wood-fracture', 768, 512, (container) => {
+   for(let row=0;row<2;row++)for(let frame=0;frame<3;frame++){
+    const g=new Graphics();
+    g.position.set(frame*256,row*256);
+    const x=row===0?126:104, y=row===0?24:55;
+    g.moveTo(x,y).lineTo(x-7,y+12).lineTo(x-3,y+24);
+    if(frame>0)g.lineTo(x-12,y+42).lineTo(x-7,y+59).lineTo(x-14,y+73);
+    g.stroke({color:'#462314',width:1.5+frame*.75,cap:'round',join:'round'});
+    if(frame>1){
+     g.moveTo(x-3,y+24).lineTo(x+6,y+35).lineTo(x+12,y+51)
+      .moveTo(x-7,y+59).lineTo(x+3,y+66).lineTo(x+1,y+82)
+      .stroke({color:'#5d3020',width:1.65,cap:'round',join:'round'});
+     g.moveTo(x-1,y+24).lineTo(x-10,y+42).lineTo(x-5,y+59)
+      .stroke({color:'#df9b5c',width:1,alpha:.65});
+    }
+    container.addChild(g);
+   }
+  });
+ }
+
  pepperTrailTexture() {
   return this.bakeRenderTexture('pepper-tail', 72, 20, (container) => {
    const g=new Graphics();
@@ -664,6 +687,7 @@ export class TreeSideView extends Container {
   this.snowRevealGroup.addChild(this.snowOverlay);
   this.snowRevealGroup.mask = this.snowMask;
   this.wet = new Sprite();
+  this.crack = new Sprite();
   this.fracture = new Graphics();
   this.shardsGroup = new Container();
   this.shards = Array.from({ length: 3 }, () => {
@@ -682,6 +706,7 @@ export class TreeSideView extends Container {
    this.snowRevealGroup,
    this.snowMask,
    this.wet,
+   this.crack,
    this.fracture,
    this.shardsGroup
   );
@@ -701,6 +726,7 @@ export class TreeSideView extends Container {
   this.snowRevealGroup.visible = false;
   this.snowMask.visible = false;
   this.wet.visible = false;
+  this.crack.visible = false;
   this.fracture.visible = false;
   this.shardsGroup.visible = false;
  }

@@ -72,3 +72,16 @@ test('snow bursts at the contact edge with or without a shield',()=>{
   assert.ok(snow[0].vy>velocity);
  }
 });
+
+test('wet wood emits a short fan of water from the contact edge',()=>{
+ const {g}=setup();
+ g.y=312;g.surfaceWeather.wet=.65;g.shield=true;
+ g.collide({id:8,kind:'wood',x:g.x,top:120,bottom:320,hitSide:'bottom'});
+ const drops=g.particles.filter(p=>p.waterImpact);
+ assert.equal(drops.length,8);
+ assert.ok(drops.every(p=>p.y===320&&p.vy<0));
+ assert.ok(drops[0].vx<0&&drops.at(-1).vx>0);
+ const speed=drops[0].vy;
+ g.advanceEffects(STEP);
+ assert.ok(drops[0].vy>speed);
+});

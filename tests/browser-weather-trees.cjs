@@ -62,7 +62,7 @@ const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
     assert.ok(info.continuous,'trunk is cut off above flight corridor');
     await page.screenshot({path:`test-results/weather-trees/${width}-${name}.png`});
    }
-   for(const age of [0,.06,.12,.2]) {
+   for(const age of [0,.045,.085,.12,.2]) {
     await page.evaluate(async(age)=>{
      const stage=window.__stage;
      stage.beginFrame(renderer.w,renderer.h,renderer.dpr);
@@ -70,6 +70,14 @@ const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
      const p=stage.treePairPool.acquire();
      stage.renderVariantSide(p.upper,undefined,{x:140,y:250,upper:true,kind:'rot',breakAge:age});
      stage.renderVariantSide(p.lower,undefined,{x:300,y:250,upper:false,kind:'hollow',breakAge:age});
+     for(const side of [p.upper,p.lower]){
+      if(age<.108){
+       const expected=Math.floor(age/.108*3)*256;
+       if(!side.crack.visible||side.crack.texture.frame.x!==expected||side.shardsGroup.visible)
+        throw Error('Fracture skipped a frame or showed shards early');
+      }else if(side.crack.visible||!side.shardsGroup.visible)throw Error('Fracture did not turn into shards');
+     }
+
      stage.finishFrame();
     },age);
     await page.screenshot({path:`test-results/weather-trees/${width}-break-${age}.png`});

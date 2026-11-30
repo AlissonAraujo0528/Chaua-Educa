@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.6
+
+- Adiciona quatro poses ao bote do gavião com uma folha própria.
+- Anima a rachadura dos troncos frágeis sobre a arte original e mantém a cobertura de neve na quebra.
+- Mostra respingos de água no contato com troncos molhados.
+
 ## 1.1.5
 
 - Prende o rastro do turbo à cauda do Chauá e dá uma pose de bote ao gavião.
