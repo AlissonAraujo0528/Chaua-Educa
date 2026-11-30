@@ -52,12 +52,15 @@ const root=process.env.GAME_URL||'http://127.0.0.1:5501/',out=process.env.SCREEN
   g.arrival={offset:55,age:.64,fromY:350};
   r.game(g,false,44);
   const braking={x:stage.birdHolder.x,y:stage.birdHolder.y,angle:stage.birdHolder.rotation};
-  g.arrival.age=1.4;
+  const idleWing=stage.refugeFlock[1].texture.frame.y;
+  g.arrival.age=1.44;
   r.game(g,false,44);
-  return {braking,contact:{x:stage.birdHolder.x,y:stage.birdHolder.y}};
+  const greeting=stage.refugeFlock.every(b=>b.visible)&&stage.refugeFlock[0].rotation>0&&stage.refugeFlock[1].texture.frame.y!==idleWing;
+  return {braking,greeting,foliage:stage.refugeFoliage.visible,contact:{x:stage.birdHolder.x,y:stage.birdHolder.y}};
  });
  assert.ok(perch.braking.x<330&&perch.braking.y<320&&perch.braking.angle<0);
  assert.deepEqual(perch.contact,{x:330,y:320});
+ assert.equal(perch.greeting,true);assert.equal(perch.foliage,true);
  const penetration=await art.evaluate(async()=>{
   const {woodContactPosition}=await import('/js/render.mjs'),{impactPose}=await import('/js/motion.mjs');
   const offscreen=document.createElement('canvas');offscreen.width=1440;offscreen.height=960;

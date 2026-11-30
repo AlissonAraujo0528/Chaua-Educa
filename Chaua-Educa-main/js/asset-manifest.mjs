@@ -14,6 +14,7 @@ const framesOf=(frames)=>frames.map(frame=>({rect:frame.rect,anchor:frame.anchor
 
 export const ACTION_SHEET_DEFS=Object.freeze({
  'parrot-flight':grid('../public/parrot/fly/flight.webp',4,2,256),
+ 'parrot-bite':grid('../public/parrot/animations/bite.webp',1,1,256),
  'parrot-impact':grid('../public/parrot/animations/impact.webp',3,2,256),
  'hawk-flight':grid('../public/hawk/fly/flight.webp',4,2,320),
  'hawk-strike':grid('../public/hawk/animations/strike.webp',2,2,320),
@@ -33,6 +34,7 @@ export const BASE_ASSETS=Object.freeze({
  ])),
  forest:asset('../assets/v3/forest.webp',1920,1080),
  'flock-refuge':asset('../assets/v10/refugio-do-bando.webp',1088,816),
+ 'refuge-foliage':asset('../assets/v10/refugio-folhagem.webp',512,256),
  feather:asset('../assets/v4/feather.webp',384,384),
  shield:asset('../assets/v4/shield.webp',384,384),
  'tree-variants':grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),

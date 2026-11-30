@@ -26,6 +26,7 @@ export function parrotAction(p = {}) {
  }
  if(Number.isFinite(p.shieldHitAge)&&p.shieldHitAge>=0&&p.shieldHitAge<ACTION_TIMINGS.shieldRebound)
    return {state:'shield-rebound',sheet:'parrot-impact',frame:SHIELD_REBOUND_FRAMES[frame(SHIELD_REBOUND_FRAMES.length,p.shieldHitAge/ACTION_TIMINGS.shieldRebound)]};
+ if(p.reaction>.145)return {state:'bite',sheet:'parrot-bite',frame:0};
  const t=Number.isFinite(p.time)?p.time:0;
  const wing=Number.isFinite(p.wing)?p.wing:0;
  return {state:wing>0?'flapping':'gliding',sheet:'parrot-flight',

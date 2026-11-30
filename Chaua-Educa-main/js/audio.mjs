@@ -4,7 +4,7 @@ const AUDIO_NOTES = Object.freeze({
     countdown: [440], 'snake-warning': [330, 220], 'hawk-warning': [740, 494], fruit: [660, 880],
     shield: [330, 494, 660], 'shield-break': [220, 147], feather: [523, 659, 784, 1046],
     'feather-end': [660, 440], pepper: [440, 554, 659, 880, 1108], 'pepper-end': [880, 659, 440],
-    'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
+    'flock-greeting': [], 'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
     incorrect: [260, 196], lose: [392, 330, 220], win: [523, 659, 784, 1046, 1318]
 });
 
@@ -90,6 +90,11 @@ export class ForestAudio {
             if(type==='flap') {
                 if(now-this.lastFlap<.15)return;
                 this.lastFlap=now;this.tone(210,now,.09,.15,'triangle',70);this.tone(140,now+.02,.07,.12,'sine',50);return;
+            }
+            if(type==='flock-greeting'){
+                this.tone(1620,now,.085,.075,'sine',2450);
+                this.tone(2250,now+.105,.14,.067,'sine',1550);
+                return;
             }
             const seq = notes[type];
             const vol = SHORT_VOLUME_TYPES.has(type) ? .08 : .18;

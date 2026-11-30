@@ -24,7 +24,6 @@ export const STEP = 1 / 120;
 const ACTIVE_CLOCK_STATES = new Set(['playing', 'countdown', 'impact', 'arrival']);
 export const FEATHER_SECONDS = 10;
 export const CONTACT = Object.freeze({top:20, bottom:HEIGHT-25, recoveryMargin:36, grace:1.6});
-export const MEDAL_SCORE = 1000;
 export const QUIZ_INTERVAL = 30;
 export const FLIGHT = Object.freeze({
     gravity: 900, fallLimit: 360, tapLift: 300,
@@ -351,7 +350,6 @@ export class Game {
     addScore(value, multiplier = this.scoreMultiplier, source = 'passage') {
         this.score += value * multiplier;
         this.scoreBreakdown[source] += value * multiplier;
-        if(!this.medal && this.score>=MEDAL_SCORE){this.medal=true;this.onEvent({type:'medal'});}
         this.onEvent({ type: 'points', value: value * multiplier });
         this.popups.push({x:this.x+28,y:this.y-30,prevY:this.y-30,
             text:`+${value*multiplier}`,gold:multiplier>=2,life:.85});
@@ -400,25 +398,26 @@ export class Game {
         if (!animal && !boundary && host.kind === 'wood') {
             const top=host.hitSide==='top';
             const edge=top?host.top:host.bottom;
-            const contactX=host.hitRect?.x ?? host.x;
-            const contactY=host.hitRect?.part && Number.isFinite(host.hitRect.y) ?
-                Math.max(host.hitRect.y,Math.min(host.hitRect.y+host.hitRect.h,this.y)) : edge;
-            const low=Number.isFinite(contactX)?contactX:this.x;
-            const high=low+(host.hitRect?.w??170);
-            const x=Math.max(low,Math.min(high,this.x));
-            const y=Number.isFinite(contactY)?contactY:this.y;
+            const rect=host.hitRect;
+            const left=rect?.x??host.x, right=left+(rect?.w??170);
+            const wall=this.x<=(left+right)*.5?left:right;
+            const surface=rect?(top?rect.y+rect.h:rect.y):edge;
+            const sideImpact=rect&&Math.abs(this.x-wall)<Math.abs(this.y-surface);
+            const nx=sideImpact?(wall===left?-1:1):0, ny=sideImpact?0:top?1:-1;
+            const x=sideImpact?wall:Math.max(left,Math.min(right,this.x));
+            const y=sideImpact?Math.max(rect.y,Math.min(rect.y+rect.h,this.y)):surface;
             const snowyContact=!this.reducedMotion&&(this.surfaceWeather?.snow??0)>=1/15&&
                 (host.hitPart==='living-branch'||Math.abs(this.y-edge)<45);
             const wetContact=!this.reducedMotion&&(this.surfaceWeather?.wet??0)>.25;
             surfaceImpact=snowyContact||wetContact;
-            if(snowyContact)this.snowImpact(x,y,top);
-            else if(wetContact)this.waterImpact(x,y,top);
+            if(snowyContact)this.snowImpact(x,y,nx,ny);
+            else if(wetContact)this.waterImpact(x,y,nx,ny);
             this.hit.side = host.hitSide;
             if (host.fragileSide === host.hitSide && host.fragileSide) {
                 host.broken = true;
                 host.brokenSide = host.hitSide;
                 host.breakFx = { age: 0 };
-                if (!this.reducedMotion) this.woodBurst(x,y);
+                if (!this.reducedMotion) this.woodBurst(x,y,nx,ny);
             }
         }
         if (this.shield) {
@@ -445,13 +444,14 @@ export class Game {
                 // Only the dry protruding branch breaks; living trunks remain intact.
                 if (entity.hitPart === 'dry-branch') {
                     entity.dryBranchBroken = true;
-                    if(!this.reducedMotion)this.woodBurst(host.hitRect?.x??this.x,host.hitRect?.y??this.y);
+                    if(!this.reducedMotion)this.woodBurst(host.hitRect?.x??this.x,host.hitRect?.y??this.y,-1,0);
                     if(!surfaceImpact)this.leafBurst(this.x,host.bottom||this.y,8);
                 } else if (!host.broken&&!surfaceImpact) {
                     this.burst(this.x, this.y, '#9aba67', 8);
                     this.leafBurst(this.x, entity.hitSide === 'top' ? host.top : host.bottom, 10);
                 }
             }
+            if(!this.reducedMotion)this.shieldBreak();
             this.featherBurst(['#d6edb0','#7ead5a','#e9f4ca'],12);
             this.recover(host, boundary);
             this.onEvent({ type: 'shield-break', animal, boundary });
@@ -474,6 +474,7 @@ export class Game {
         this.state = this.impactRemaining > 0 ? 'impact' : 'ended';
         if(collision) this.featherBurst(['#48965b','#7db852','#3c8b91','#d7b85b'],18);
         this.won = won;
+        if (won && !this.medal) { this.medal = true; this.onEvent({type:'medal'}); }
         this.reason = reason;
         this.cancelInput();
         this.onEvent({ type: won ? 'win' : 'lose' });
@@ -653,33 +654,44 @@ export class Game {
         this.particles.push(p);
     }
 
-    woodBurst(x,y) {
+    shieldBreak() {
+        for(let i=0;i<8;i++){
+            const a=i*Math.PI/4, dx=Math.cos(a),dy=Math.sin(a);
+            const life=.30, speed=110;
+            this.particle({x:this.x+42*dx,y:this.y+42*dy,vx:dx*speed,vy:dy*speed,
+                life,maxLife:life,shieldShard:true,rotation:a, size:12});
+        }
+    }
+
+    woodBurst(x,y,nx=-1,ny=0) {
         const colors=WOOD_BURST_COLORS;
         for(let i=0;i<18;i++) {
-            const a=i*2.39996;
+            const a=(i/17-.5)*2.6;
             const dust=i%4===0;
             const life=dust?.36:.7;
-            this.particle({x,y,vx:Math.cos(a)*(105+i*6),vy:Math.sin(a)*120-75,
+            this.particle({x,y,vx:(nx*Math.cos(a)-ny*Math.sin(a))*(100+i*5),
+                vy:(ny*Math.cos(a)+nx*Math.sin(a))*(100+i*5),
                 life,maxLife:life,color:dust?'#c7a77d':colors[i%colors.length],chip:!dust,puff:dust,
                 splinter:!dust&&i%2===0,size:dust?4+i%3:3+i%5,rotation:a,spin:i%2?8:-10});
         }
     }
 
-    snowImpact(x,y,upper) {
+    snowImpact(x,y,nx,ny) {
         for(let i=0;i<10;i++){
-            const angle=i*2.39996;
+            const angle=(i/9-.5)*2.9;
             const life=.32+(i%4)*.06;
-            this.particle({x,y,vx:Math.cos(angle)*(45+i*7)-25,
-                vy:Math.sin(angle)*(45+i*4)+(upper?16:-25),life,maxLife:life,
+            const speed=48+i*6;
+            this.particle({x,y,vx:(nx*Math.cos(angle)-ny*Math.sin(angle))*speed,
+                vy:(ny*Math.cos(angle)+nx*Math.sin(angle))*speed,life,maxLife:life,
                 color:i%2?'#e6f3fa':'#f8fdff',size:2+i%4,puff:true,snowDust:true});
         }
     }
 
-    waterImpact(x,y,upper) {
+    waterImpact(x,y,nx,ny) {
         for(let i=0;i<8;i++){
             const spread=(i-3.5)/3.5;
             const life=.27+(i%3)*.06;
-            this.particle({x,y,vx:spread*(70+i*5)-18,vy:upper?30+i*9:-105+i*8,
+            this.particle({x,y,vx:nx*90-ny*spread*90,vy:ny*91+nx*spread*90,
                 life,maxLife:life,size:4+i%3,waterImpact:true});
         }
     }
@@ -929,10 +941,12 @@ export class Game {
         this.snapshot();
         if(this.state==='playing'||this.state==='arrival'||this.state==='impact')this.sceneTime+=dt;
         if(this.state==='arrival') {
-            this.arrival.age=this.reducedMotion?ARRIVAL_SECONDS:Math.min(ARRIVAL_SECONDS,this.arrival.age+dt);
+            const before=this.arrival.age;
+            this.arrival.age=this.reducedMotion?ARRIVAL_SECONDS:Math.min(ARRIVAL_SECONDS,before+dt);
             const t=this.arrival.age/ARRIVAL_SECONDS, ease=t*t*(3-2*t);
             this.arrival.offset=110*ease;this.y=this.arrival.fromY+(320-this.arrival.fromY)*ease;
             this.angle=0;this.advanceEffects(dt);
+            if(!this.reducedMotion&&before<ARRIVAL_SECONDS*.8&&t>=.8)this.onEvent({type:'flock-greeting'});
             if(t>=1)this.end(true,'Você chegou ao abrigo e reencontrou o bando!');
             return;
         }

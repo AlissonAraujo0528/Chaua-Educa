@@ -47,7 +47,7 @@ const fs=require('node:fs'),path=require('node:path');
   assert.equal(result.ready,true,'Genuine bird/hawk sheets missing');
   assert.equal(result.a2,true,'Official A2 snake not ready');
   assert.equal(result.obsolete,false,'Unused alternative snake sheets were still preloaded');
-  assert.equal(result.keys,4);
+  assert.equal(result.keys,6);
   assert.ok(result.painted>15000,'Characters not rendered in WebGL');
   assert.deepEqual(errors,[]);
   const folder='test-results/action-sprites';fs.mkdirSync(folder,{recursive:true});

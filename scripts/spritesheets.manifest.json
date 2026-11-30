@@ -3,8 +3,8 @@
   "spritesheets": [
     {
       "path": "Chaua-Educa-main/public/hawk/animations/strike.webp",
-      "bytes": 73178,
-      "sha256": "c94fb0f79f8d2dc272607e0e8cb336b2d978e73161c980948d0c6ebd000dc310",
+      "bytes": 63684,
+      "sha256": "8f7dc2dc0a70eeb4da9c4097792e4c0b7e82d0e5dde3c4d6ab72203064c57579",
       "width": 640,
       "height": 640
     },
@@ -21,6 +21,13 @@
       "sha256": "3bddfd278dbe6377e57fc18d36f593b0178737f08ed6b37f447e4df444c32d9b",
       "width": 1280,
       "height": 640
+    },
+    {
+      "path": "Chaua-Educa-main/public/parrot/animations/bite.webp",
+      "width": 256,
+      "height": 256,
+      "bytes": 2826,
+      "sha256": "f4c4039f26f68c5764601cccc6e6b0098c26b5d76d02059c4f2e24a773826937"
     },
     {
       "path": "Chaua-Educa-main/public/parrot/animations/impact.webp",

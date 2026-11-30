@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.10
+
+- Concede a Medalha do Reencontro ao pousar no refúgio, com dois chauás reagindo e um chamado curto.
+- Dá uma pose de preparação ao gavião, destaca a contração da cobra no bote alto e anima a mordida ao coletar fruta.
+- Faz farpas, neve e água saírem na direção do impacto e distingue a quebra do escudo.
+
 ## 1.1.9
 
 - Restaura a chegada ao refúgio por distância e a medalha opcional de 1.000 pontos, como na 1.1.6.

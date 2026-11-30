@@ -3,7 +3,7 @@
 // Reports successful runs and failed pilot attempts separately.
 // A pilot is NOT a substitute for real-player telemetry.
 import {predictedHawkY} from '../Chaua-Educa-main/js/animals.mjs';
-import {Game,STEP,MEDAL_SCORE} from '../Chaua-Educa-main/js/engine.mjs';
+import {Game,STEP} from '../Chaua-Educa-main/js/engine.mjs';
 import {journeyLength,JOURNEY_LENGTHS,CAMPAIGN_TARGET_SECONDS} from '../Chaua-Educa-main/js/journey.mjs';
 import {mkdirSync,writeFileSync} from 'node:fs';
 
@@ -28,7 +28,7 @@ export function simulateFlight(mode,seed,maxSeconds=MAX_SECONDS){
  // The UI's introductory countdown must not count as flying time.
  game.state='playing';
  let pending=null,nextDecision=0;
- let score560=null,medal=null;
+ let score560=null,score1000=null;
  let firstRefuge=null;
  let previousState=game.state;
  const sampledStages=new Set([game.stage]);
@@ -59,7 +59,7 @@ export function simulateFlight(mode,seed,maxSeconds=MAX_SECONDS){
   game.tick(STEP);
   sampledStages.add(game.stage);
   if(score560===null&&game.score>=560)score560={distance:game.distance,seconds:game.elapsed,score:game.score};
-  if(medal===null&&game.score>=MEDAL_SCORE)medal={distance:game.distance,seconds:game.elapsed,score:game.score};
+  if(score1000===null&&game.score>=1000)score1000={distance:game.distance,seconds:game.elapsed,score:game.score};
   if(firstRefuge===null&&game.refuge)firstRefuge={distance:game.distance,seconds:game.elapsed};
   if(game.state==='ended')break;
   if(game.state!==previousState && game.state==='impact')pending=null;
@@ -69,7 +69,7 @@ export function simulateFlight(mode,seed,maxSeconds=MAX_SECONDS){
   mode,seed,won:game.won,state:game.state,reason:game.reason||null,
   distance:Math.round(game.distance),routeLength:journeyLength(mode),seconds:Math.round(game.elapsed*100)/100,
   score:game.score,fruits:game.fruits,correct:game.correct,
-  stages:[...sampledStages].sort(),at560:score560,at1000:medal,refuge:firstRefuge
+  stages:[...sampledStages].sort(),at560:score560,at1000:score1000,refuge:firstRefuge
  };
 }
 
@@ -79,15 +79,15 @@ export function makeReport(samples){
   return [mode,{
    attempts:all.length,wins:wins.length,winRate:wins.length/all.length,
    winningDistance:summary(wins,'distance'),winningSeconds:summary(wins,'seconds'),
-   // The optional medal is independent of reaching the route destination.
-   medalDistance:summary(wins.filter(w=>w.at1000).map(w=>({...w,distance:w.at1000.distance})),'distance'),
+   // Report the same reference milestones even when there is no score gate.
+   score1000Distance:summary(wins.filter(w=>w.at1000).map(w=>({...w,distance:w.at1000.distance})),'distance'),
    score560Distance:summary(wins.filter(w=>w.at560).map(w=>({...w,distance:w.at560.distance})),'distance'),
    failedPilots:all.filter(s=>!s.won).map(s=>({seed:s.seed,reason:s.reason,distance:s.distance,score:s.score}))
   }];
  }));
  return {type:'climate-journey-calibration',seedCount:CALIBRATION_SEEDS.length,
   source:'actual Game simulation, scripted autopilot (not human telemetry)',
-  medalScore:MEDAL_SCORE,routeLengths:JOURNEY_LENGTHS,targetSeconds:CAMPAIGN_TARGET_SECONDS,byMode,samples};
+  routeLengths:JOURNEY_LENGTHS,targetSeconds:CAMPAIGN_TARGET_SECONDS,byMode,samples};
 }
 
 if(import.meta.url===new URL('file://'+process.argv[1]).href){

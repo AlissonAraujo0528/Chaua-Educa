@@ -4,13 +4,16 @@ import {parrotAction,hawkAction,hawkStrikeFrame,ACTION_TIMINGS} from '../Chaua-E
 import {ACTION_SHEET_DEFS,drawActionSheet} from '../Chaua-Educa-main/js/action-sheets.mjs';
 import {snakeA2Pose} from '../Chaua-Educa-main/js/snake-a2.mjs';
 test('all parrot and hawk atlas definitions match authored bundle dimensions',()=>{
- assert.equal(Object.keys(ACTION_SHEET_DEFS).length,5);
- assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,6,8,4,6]);
+ assert.equal(Object.keys(ACTION_SHEET_DEFS).length,6);
+ assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,1,6,8,4,6]);
  assert.ok(Object.values(ACTION_SHEET_DEFS).every(v=>v.path.startsWith('../public/')&&v.cell>=256));
 });
 test('parrot flight, shield contact and fatal impact never mix their states',()=>{
  assert.equal(parrotAction({wing:.8,time:0}).sheet,'parrot-flight');
  assert.equal(parrotAction({wing:0}).state,'gliding');
+ assert.equal(parrotAction({reaction:.24}).sheet,'parrot-bite');
+ assert.equal(parrotAction({reaction:.24,reduced:true}).sheet,'parrot-flight');
+ assert.equal(parrotAction({reaction:.24,shieldHitAge:.11}).state,'shield-rebound');
  assert.equal(parrotAction({shieldHitAge:.11}).state,'shield-rebound');
  assert.equal(parrotAction({defeated:true,impactProgress:.7}).state,'impact');
  assert.equal(parrotAction({defeated:true,impactProgress:1}).state,'stunned');

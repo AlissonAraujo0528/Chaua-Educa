@@ -35,7 +35,8 @@ async function prepareActionTestImages(){
     set src(url){
       const path=String(url);
       if(path.includes('/parrot/fly/'))[this.naturalWidth,this.naturalHeight]=[1024,512];
-      if(path.includes('/parrot/animations/'))[this.naturalWidth,this.naturalHeight]=[768,512];
+      if(path.includes('/parrot/animations/impact.webp'))[this.naturalWidth,this.naturalHeight]=[768,512];
+      if(path.includes('/parrot/animations/bite.webp'))[this.naturalWidth,this.naturalHeight]=[256,256];
       if(path.includes('/hawk/fly/'))[this.naturalWidth,this.naturalHeight]=[1280,640];
       if(path.includes('/hawk/animations/strike.webp'))[this.naturalWidth,this.naturalHeight]=[640,640];
       if(path.includes('/hawk/animations/stunned.webp'))[this.naturalWidth,this.naturalHeight]=[960,640];
