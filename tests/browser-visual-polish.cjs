@@ -28,11 +28,16 @@ const browserName=process.env.POLISH_BROWSER||'chromium';
      setWeatherMode(weather);r.decoration=profile==='low'?'low':'high';const reduced=profile==='reduced';
      g.sceneTime+=.016;g.surfaceWeather={snow:weather==='winter'?.6:0,wet:weather==='rain'?1:0,drip:weather==='rain'?.7:0};
      g.entities=[{id:7,kind:'wood',x:485,top:190,bottom:540,variant:'branch',snake:{kind:'snake',attackType,phase:'striking',phaseAge:snakeAttack({attackType}).strike*.2,age:3}},
-      {id:20,kind:'hawk',x:730,y:260,warning:0,phase:'crossing',age:3}];
+      {id:20,kind:'hawk',x:g.x+145,y:g.y+36,warning:0,phase:'crossing',age:3}];
+     g.pepper=2;
      r.game(g,reduced);
      const stage=window.__stage;
      if(!stage.hawkPool.count||!stage.snakePool.count)throw Error('Predator art was removed');
      if(stage.warningsPool||stage.birdTurboGfx)throw Error('Obsolete arrows or flames in the live scene');
+     if(stage.pepperTrail.visible===reduced||stage.pepperTrail.parent!==stage.birdHolder)
+      throw Error('Turbo trail was not attached to the bird');
+     if(!reduced&&(stage.pepperTrail.x>=-50||stage.pepperTrail.anchor.x!==1))
+      throw Error('Turbo trail extends in front of the tail');
      const hash=()=>window.__hashRGBA(r.canvas.width,r.canvas.height);
      const before=await hash();r.game(g,reduced);const after=await hash();
      if(before!==after)throw Error('Paused production scene changed pixels');

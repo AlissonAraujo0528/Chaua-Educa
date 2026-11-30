@@ -17,7 +17,7 @@ import {RUNTIME_ART} from './runtime-art-data.mjs';
 import {TREE_WIDTH} from './forest-geometry.mjs';
 import {FOODS} from './foods.mjs';
 import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
-import {parrotAction, ACTION_TIMINGS} from './action-states.mjs';
+import {parrotAction, hawkStrikeFrame, ACTION_TIMINGS} from './action-states.mjs';
 import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
 import {birdAnimation, hawkAnimation} from './animation.mjs';
 import {hawkAngle} from './collision.mjs';
@@ -45,10 +45,6 @@ const ROUTE_LINE_DASH = Object.freeze([4, 8]);
 const HAWK_LINE_DASH = Object.freeze([6, 8]);
 const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
 const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
-const PEPPER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) => ({
- color: (255 << 16) | (Math.floor(80 + (idx + 1) * 18) << 8) | 40,
- alpha: 0.8 - (idx + 1) * 0.09
-})));
 const FEATHER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) => ({
  color: 0xffe16e,
  alpha: 0.8 - (idx + 1) * 0.08
@@ -243,10 +239,9 @@ export class PixiStage {
   this.worldActorsContainer.addChild(this.worldActorsInner);
   root.addChild(this.worldActorsContainer);
 
-  this.pepperAuraSprite = new Sprite();
   this.featherAuraSprite = new Sprite();
   this.trailsGfx = new Graphics();
-  this.worldActorsInner.addChild(this.pepperAuraSprite, this.featherAuraSprite, this.trailsGfx);
+  this.worldActorsInner.addChild(this.featherAuraSprite, this.trailsGfx);
 
   this.hawksContainer = new Container();
   this.worldActorsInner.addChild(this.hawksContainer);
@@ -287,6 +282,10 @@ export class PixiStage {
   this.worldActorsInner.addChild(this.refugeView);
 
   this.birdHolder = new Container();
+  this.pepperTrail = new Sprite();
+  this.pepperTrail.anchor.set(1,.5);
+  this.pepperTrail.visible = false;
+  this.birdHolder.addChild(this.pepperTrail);
   this.birdPair = createActorPair(this.birdHolder);
   this.birdBlinkHolder = new Container();
   this.birdBlinkEye = new Sprite();
@@ -524,6 +523,7 @@ export class PixiStage {
   this.textures.shieldRingTexture();
   this.textures.shieldDashedRingTexture();
   this.textures.pepperTexture();
+  this.textures.pepperTrailTexture();
   this.textures.leafTexture('#b0c16c', '#497e49', 75);
   this.textures.leafTexture('#a5b96b', '#47794b', 55);
   this.textures.leafTexture('#b8cc6d', '#79a05b', 16);
@@ -580,7 +580,6 @@ export class PixiStage {
   this.homeWashContainer.visible = false;
   this.worldTreesContainer.visible = false;
   this.worldActorsContainer.visible = false;
-  this.pepperAuraSprite.visible = false;
   this.featherAuraSprite.visible = false;
   this.trailsGfx.visible = false;
   this.shieldContainer.visible = false;
@@ -1273,6 +1272,17 @@ export class PixiStage {
   holder.rotation = rot;
 
   const action = parrotAction(props);
+  if(holder===this.birdHolder){
+   const trail=this.pepperTrail;
+   trail.visible=turbo&&!reduced&&action?.sheet==='parrot-flight';
+   if(trail.visible){
+    // The authored flight frames face right; their tail tip is around
+    // (38, 150) in the 256px cell. Everything behind it stays in bird space.
+    trail.texture=this.textures.pepperTrailTexture();
+    trail.position.set(-54*scale,13*scale);
+    trail.setSize((46+Math.sin(time*21)*6)*scale,13*scale);
+   }
+  }
   let drewAction = false;
   if (action) {
    const sheetImg = actionSheets.get(action.sheet);
@@ -1353,19 +1363,9 @@ export class PixiStage {
    this.drawSweatDrops(fxGfx, ex, ey, size, time);
   }
 
-  if (turbo && !perched && !reduced) {
-   fxGfx.visible = true;
-   if (defeated || surprise || stamina >= .28) fxGfx.clear();
-   for (let i = 0; i < 3; i++) {
-    const off = ((time * 800 + i * 45) % (size * 1.2)) - size * 0.6;
-    const ly = (i - 1) * (size * 0.22);
-    fxGfx.moveTo(-off - size * 0.2, ly).lineTo(-off, ly)
-     .stroke({ color: '#ffffffaa', width: 2.2, cap: 'round' });
-   }
-  }
   if (won && !reduced) {
    fxGfx.visible = true;
-   if (!turbo && !(defeated || surprise) && stamina >= .28) fxGfx.clear();
+   if (!(defeated || surprise) && stamina >= .28) fxGfx.clear();
    for (let i = 0; i < 2; i++) {
     const phase = (time * 1.5 + i * 0.5) % 1;
     const hx = Math.sin(phase * 4 + i) * 12;
@@ -1626,38 +1626,6 @@ export class PixiStage {
   const trailsGfx = this.trailsGfx;
   trailsGfx.clear();
   let hasTrails = false;
-  if (game.pepper > 0) {
-   const rem = Math.min(1, game.pepper / 2);
-   const r = (46 + 14 * rem) * (reduced ? 1 : 1 + Math.sin(game.elapsed * 12) * 0.08);
-   this.pepperAuraSprite.visible = true;
-   this.pepperAuraSprite.texture = this.textures.radialGradient(
-    'chaua-pepper-aura', [[0, '#ff523366'], [0.5, '#ff883344'], [1, '#ff330000']], 128, 8 / 60
-   );
-   this.pepperAuraSprite.position.set(game.x - r, game.y - r);
-   this.pepperAuraSprite.setSize(r * 2, r * 2);
-   this.pepperAuraSprite.alpha = 0.5 + 0.5 * rem;
-   if (!reduced) {
-    hasTrails = true;
-    const baseAlpha = 0.5 + 0.5 * rem;
-    for (let i = 1; i <= 8; i++) {
-     const tx = game.x - i * 14;
-     const ty = game.y + Math.sin(game.elapsed * 16 - i * 0.8) * 8;
-     const sz = (8 - i) * 1.5;
-     const tc = PEPPER_TRAIL_COLORS[i - 1];
-     trailsGfx.save();
-     trailsGfx.translateTransform(tx, ty);
-     trailsGfx.rotateTransform(-0.2);
-     trailsGfx.ellipse(0, 0, Math.max(.1, sz * 1.8), Math.max(.1, sz * 0.8)).fill({ color: tc.color, alpha: tc.alpha * baseAlpha });
-     trailsGfx.restore();
-    }
-    for (let i = 0; i < 4; i++) {
-     const lx = ((game.elapsed * 800 + i * 220) % (view.w + 200)) - 100;
-     const ly = 80 + (i * 135) % (HEIGHT - 160);
-     trailsGfx.moveTo(lx, ly).lineTo(lx - 60 - i * 20, ly);
-    }
-    trailsGfx.stroke({ color: '#ffecd1', alpha: 0.4 * baseAlpha, width: 1.8 });
-   }
-  }
   if (game.feather > 0) {
    const rem = Math.min(1, game.feather / 3);
    const r = (66 + 18 * rem) * (reduced ? 1 : 1 + Math.sin(game.elapsed * 3) * 0.06);
@@ -1732,7 +1700,9 @@ export class PixiStage {
       .stroke({ color: e.targetLocked ? '#a85b34aa' : '#755a45aa', width: 2 });
     }
     if (e.warning <= 0 && drawSprite) {
-     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather);
+     const hit=game.state==='impact'&&game.endCause==='hawk'&&game.hit?.id===e.id;
+    const strike=hawkStrikeFrame(e,game.x,game.y,hit);
+    this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
     }
    } else if (!e.collected && drawSprite) {
     this.drawPickup(e, game.elapsed, reduced, low, snow, wet);
@@ -1992,13 +1962,13 @@ export class PixiStage {
   }
  }
 
- drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather) {
+ drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null) {
   if (!images.has('hawk-atlas')) { slot.holder.visible = false; return; }
   const angle = hawkAngle(e);
-  const clip = hawkAnimation(e, time, reduced);
+  const clip = strike===null?hawkAnimation(e,time,reduced):{frame:strike,next:strike,blend:0};
   const cAngle = e.retreat ? 0 : angle;
   const pres = hawkPresentation(e, time, reduced, this.hawkPresScratch);
-  const action = pres.action;
+  const action = strike===null?pres.action:null;
   slot.holder.position.set(e.x, e.y + pres.offsetY);
   slot.holder.rotation = cAngle + pres.angle;
   slot.orbitStars.visible = false;

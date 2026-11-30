@@ -146,6 +146,17 @@ export class PixiTextureBank {
   });
  }
 
+ pepperTrailTexture() {
+  return this.bakeRenderTexture('pepper-tail', 72, 20, (container) => {
+   const g=new Graphics();
+   g.moveTo(1,10).quadraticCurveTo(43,0,71,8).lineTo(71,12)
+    .quadraticCurveTo(41,20,1,10).fill({color:'#e84e26',alpha:.56});
+   g.moveTo(20,10).quadraticCurveTo(49,5,71,8).lineTo(71,12)
+    .quadraticCurveTo(49,15,20,10).fill({color:'#ffae52',alpha:.88});
+   container.addChild(g);
+  });
+ }
+
  snowSheet() {
   return this.bakeRenderTexture('snow-sheet', 48, 16, (container) => {
    const g = new Graphics();

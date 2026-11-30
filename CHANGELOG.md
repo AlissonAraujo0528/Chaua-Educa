@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5
+
+- Prende o rastro do turbo à cauda do Chauá e dá uma pose de bote ao gavião.
+- Emite farpas e pó na quebra de madeira e partículas de neve no ponto de contato.
+
 ## 1.1.4
 
 - Dá mais presença aos trovões na mixagem da tempestade.

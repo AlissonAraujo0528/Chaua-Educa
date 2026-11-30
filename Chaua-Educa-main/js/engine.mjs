@@ -365,7 +365,7 @@ export class Game {
         if (kind === 'feather') {this.feather = FEATHER_SECONDS;this.powerFade=0;}
         if (kind === 'pepper') {this.pepper = 6.0;this.triggerShake(5, 0.16);this.powerFade=0;}
         this.onEvent({ type: kind, renewed });
-        this.burst(this.x, this.y, kind === 'shield' ? '#aedf8d' : kind === 'pepper' ? '#ff4d36' : '#ffd76b', 12);
+        if(kind!=='pepper')this.burst(this.x, this.y, kind==='shield'?'#aedf8d':'#ffd76b',12);
     }
 
     recover(host, boundary) {
@@ -396,13 +396,26 @@ export class Game {
         }
         const boundary = entity.kind === 'boundary' ? entity.side : null;
         this.hit = boundary ? null : {id:host.id, age:0,attackType:entity.kind==='snake'?host.snake?.attackType:undefined};
+        let snowyContact=false;
         if (!animal && !boundary && host.kind === 'wood') {
+            const top=host.hitSide==='top';
+            const edge=top?host.top:host.bottom;
+            const contactX=host.hitRect?.x ?? host.x;
+            const contactY=host.hitRect?.part && Number.isFinite(host.hitRect.y) ?
+                Math.max(host.hitRect.y,Math.min(host.hitRect.y+host.hitRect.h,this.y)) : edge;
+            const low=Number.isFinite(contactX)?contactX:this.x;
+            const high=low+(host.hitRect?.w??170);
+            const x=Math.max(low,Math.min(high,this.x));
+            const y=Number.isFinite(contactY)?contactY:this.y;
+            snowyContact=!this.reducedMotion&&(this.surfaceWeather?.snow??0)>=1/15&&
+                (host.hitPart==='living-branch'||Math.abs(this.y-edge)<45);
+            if(snowyContact)this.snowImpact(x,y,top);
             this.hit.side = host.hitSide;
             if (host.fragileSide === host.hitSide && host.fragileSide) {
                 host.broken = true;
                 host.brokenSide = host.hitSide;
                 host.breakFx = { age: 0 };
-                if (!this.reducedMotion) this.woodBurst(this.x, this.y);
+                if (!this.reducedMotion) this.woodBurst(x,y);
             }
         }
         if (this.shield) {
@@ -429,9 +442,9 @@ export class Game {
                 // Only the dry protruding branch breaks; living trunks remain intact.
                 if (entity.hitPart === 'dry-branch') {
                     entity.dryBranchBroken = true;
-                    this.woodBurst(this.x, this.y);
-                    this.leafBurst(this.x, host.bottom || this.y, 8);
-                } else if (!host.broken) {
+                    if(!this.reducedMotion)this.woodBurst(host.hitRect?.x??this.x,host.hitRect?.y??this.y);
+                    if(!snowyContact)this.leafBurst(this.x,host.bottom||this.y,8);
+                } else if (!host.broken&&!snowyContact) {
                     this.burst(this.x, this.y, '#9aba67', 8);
                     this.leafBurst(this.x, entity.hitSide === 'top' ? host.top : host.bottom, 10);
                 }
@@ -641,9 +654,21 @@ export class Game {
         const colors=WOOD_BURST_COLORS;
         for(let i=0;i<18;i++) {
             const a=i*2.39996;
+            const dust=i%4===0;
+            const life=dust?.36:.7;
             this.particle({x,y,vx:Math.cos(a)*(105+i*6),vy:Math.sin(a)*120-75,
-                life:.7,maxLife:.7,color:colors[i%colors.length],chip:true,splinter:i%2===0,
-                size:3+i%5,rotation:a,spin:i%2?8:-10});
+                life,maxLife:life,color:dust?'#c7a77d':colors[i%colors.length],chip:!dust,puff:dust,
+                splinter:!dust&&i%2===0,size:dust?4+i%3:3+i%5,rotation:a,spin:i%2?8:-10});
+        }
+    }
+
+    snowImpact(x,y,upper) {
+        for(let i=0;i<10;i++){
+            const angle=i*2.39996;
+            const life=.32+(i%4)*.06;
+            this.particle({x,y,vx:Math.cos(angle)*(45+i*7)-25,
+                vy:Math.sin(angle)*(45+i*4)+(upper?16:-25),life,maxLife:life,
+                color:i%2?'#e6f3fa':'#f8fdff',size:2+i%4,puff:true,snowDust:true});
         }
     }
 
@@ -678,6 +703,7 @@ export class Game {
             p.prevX=p.x;p.prevY=p.y;
             if(Number.isFinite(p.rotation))p.prevRotation=p.rotation;
             p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
+            if(p.snowDust)p.vy+=155*dt;
             if(p.feather||p.chip||p.seed) {p.vy+=(p.chip?380:p.seed?320:210)*dt;p.rotation+=p.spin*dt;}
             if(!(p.life>0))deadParticles=true;
         }

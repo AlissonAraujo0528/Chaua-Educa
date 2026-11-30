@@ -59,3 +59,16 @@ test('ground rebound grace still resolves solid trees without consuming another 
   e.x=g.x-210;g.tick(STEP);assert.equal(g.score,0,'rescued tree cannot award clean passage');
  }
 });
+
+test('snow bursts at the contact edge with or without a shield',()=>{
+ for(const shield of [false,true]){
+  const game=new Game();game.state='playing';game.y=312;game.shield=shield;game.surfaceWeather.snow=.45;
+  game.collide({id:8,kind:'wood',x:game.x,top:120,bottom:320,hitSide:'bottom'});
+  const snow=game.particles.filter(p=>p.snowDust);
+  assert.equal(snow.length,10);
+  assert.ok(snow.every(p=>p.y===320));
+  const velocity=snow[0].vy;
+  game.advanceEffects(1/120);
+  assert.ok(snow[0].vy>velocity);
+ }
+});
