@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- Substitui os textos dos ataques por indicadores direcionais e reduz as mensagens durante o voo.
+- Adiciona três formas de flocos de neve, com rotação lenta e queda mais suave.
+- Aplica rajadas verticais nos trechos de vento da jornada, com força menor no modo Amigável.
+
 ## 1.1.1
 
 - Recupera o WebGL antes de permitir a retomada do voo e respeita a área segura do dispositivo no Pixi.

@@ -12,7 +12,7 @@ import { advanceHawk, advanceSnake } from './animals.mjs';
 import {normalizeCheckpoint} from './chapter-checkpoints.mjs';
 import { planEncounter, seededRandom, attackAt } from './encounters.mjs';
 import { FOODS } from './foods.mjs';
-import { physicsWind } from './weather.mjs';
+import { physicsWind, flightGust } from './weather.mjs';
 import { activeProbe } from './perf-hooks.mjs';
 import { QUESTIONS } from './questions.mjs';
 import { ACTION_TIMINGS } from './action-states.mjs';
@@ -938,7 +938,9 @@ export class Game {
         if (this.pendingTap > 0 && this.flapCooldown === 0) this.flap(true);
         this.pendingTap = Math.max(0, this.pendingTap - dt);
         if (this.held) { this.holdAge += dt; this.flap(); }
-        this.vy = Math.min(FLIGHT.fallLimit, this.vy + FLIGHT.gravity * dt);
+        const gust = flightGust(this.distance,this.mode,this.tutorial);
+        const gustAcceleration = gust * (this.mode==='tranquilo'?28:36);
+        this.vy = Math.min(FLIGHT.fallLimit, this.vy + (FLIGHT.gravity + gustAcceleration) * dt);
         this.y += this.vy * dt;
         const targetAngle = Math.max(-.23, Math.min(.28, this.vy / 750));
         this.angle += (targetAngle - this.angle) * (1 - Math.exp(-8 * dt));

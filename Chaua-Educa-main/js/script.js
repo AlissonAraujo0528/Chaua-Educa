@@ -183,16 +183,7 @@ export const game = new Game({ onEvent(event) {
         if (event.type === 'fruit') DB.unlock(event.fruit);
         if (['correct','incorrect'].includes(event.type)) DB.recordDiscovery(player,event.questionId,event.type==='correct');
     }
-    const messages = { shield: 'Escudo de penas · um contato protegido', feather: 'Pena dourada · pontos ×2 por 10s de voo', pepper: 'Pimenta da mata · Voo turbo com velocidade e pontos ×2!', 'shield-break': 'Escudo usado · proteção breve para retomar o voo', quiet: 'Uma clareira. Recupere o fôlego.' };
-    if(event.type==='stage')toast(event.message);
     if(event.type==='refuge')toast('O bando espera no centro: alinhe o voo para pousar.');
-    if(event.type==='medal')toast('1.000 pontos · medalha conquistada! Continue a jornada até o abrigo.');
-    if (messages[event.type]) toast(messages[event.type]);
-    if(event.type==='shield-kept')toast('Seu escudo já está pronto · proteção mantida');
-    if(event.type==='feather' && event.renewed)toast('Pena renovada · mais 10s de pontos ×2');
-    if(event.type==='pepper' && event.renewed)toast('Pimenta renovada · mais 6s de turbo e pontos ×2');
-    if(event.type==='route-offer')toast('Trilha dourada opcional · +4 sem contato. O centro continua livre.');
-    if(event.type==='route-complete')toast(`Trilha completa · +${event.points} pontos`);
     if (event.type === 'points') {
         hudText('#score-bonus', `+${event.value}`); pointsUntil = game.elapsed + 1;
         if(!reducedMotion.matches) {

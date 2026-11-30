@@ -49,7 +49,7 @@ export function createPixiSink(matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) 
   getTransform() { return this.matrix; },
   save() { this._savedAlpha = this.globalAlpha; },
   restore() { if (this._savedAlpha !== undefined) this.globalAlpha = this._savedAlpha; },
-  emitSnowFlake(cell, x, y, size, alpha, fg) { sink.snowFlakes.push({ cell, x, y, size, alpha, fg }); },
+  emitSnowFlake(cell, x, y, size, alpha, fg, rotation = 0) { sink.snowFlakes.push({ cell, x, y, size, alpha, fg, rotation }); },
   emitRainDrop(tiltStep, variant, row, x, y, alpha, fg) { sink.rainDrops.push({ tiltStep, variant, row, x, y, alpha, fg }); },
   emitVfx(sheet, sx, sy, sw, sh, dx, dy, dw, dh, alpha) { sink.vfx.push({ sheet, sx, sy, sw, sh, dx, dy, dw, dh, alpha }); },
   emitSeasonSprite(atlas, sx, sy, sw, sh, x, y, scaleX, scaleY, rot, alpha) { sink.seasonSprites.push({ atlas, sx, sy, sw, sh, x, y, scaleX, scaleY, rot, alpha }); },

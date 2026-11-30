@@ -36,6 +36,7 @@ const browserName=process.env.POLISH_BROWSER||'chromium';
      const labels=[];
      for(let i=0;i<stage.warningsPool.count;i++){
       const slot=stage.warningsPool.items[i]._slot,boxInfo=layout.boxes[i];
+      if(slot.container.children.length!==2||!slot.arrow.visible)throw Error('Threat marker should contain only its icon and backing');
       if(!slot.container.visible||!slot.box.visible)throw Error('Production warning node invisible');
       const b=slot.box.getLocalBounds();
       if(boxInfo&&(Math.abs(slot.container.position.x-boxInfo.x)>.01||Math.abs(slot.container.position.y-boxInfo.y)>.01||b.width<boxInfo.w-1))

@@ -23,6 +23,11 @@ test('snowfall emits layered deterministic Pixi flakes and respects reduced moti
  const front=createPixiSink();drawSnowfall(front,390,844,26,.88,false,false,.45,true);
  assert.ok(front.snowFlakes.length>=3);
  assert.ok(front.snowFlakes.length<=18,'foreground flakes must stay within the visibility budget');
+ const later=createPixiSink();drawSnowfall(later,390,844,27,.88,false,false,.45,true);
+ assert.equal(new Set(front.snowFlakes.map(f=>f.cell)).size,3);
+ assert.notEqual(front.snowFlakes[0].rotation,later.snowFlakes[0].rotation);
+ const falls=front.snowFlakes.map((f,i)=>(later.snowFlakes[i].y-f.y+904)%904);
+ assert.ok(falls.every(d=>d>=40&&d<=54),'foreground flakes should descend slowly');
  const low=createPixiSink();drawSnowfall(low,390,844,26,.88,false,true,.45,false);
  assert.ok(low.snowFlakes.length<a.snowFlakes.length);
  const reduced=createPixiSink();drawSnowfall(reduced,390,844,26,.88,true,false,.45,false);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game} from '../Chaua-Educa-main/js/engine.mjs';
+import {Game,STEP,FLIGHT} from '../Chaua-Educa-main/js/engine.mjs';
 import {journeySeason} from '../Chaua-Educa-main/js/seasons.mjs';
 import {climateReferenceSeconds} from '../Chaua-Educa-main/js/climate-progress.mjs';
-import {physicsWind,journeyWind,setWeatherMode,getWeatherMode,drawJourneyRain}
+import {physicsWind,flightGust,journeyWind,setWeatherMode,getWeatherMode,drawJourneyRain}
  from '../Chaua-Educa-main/js/weather.mjs';
 import {hawkAction} from '../Chaua-Educa-main/js/action-states.mjs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
@@ -35,19 +35,39 @@ test('physical speed is completely independent of manual season and weather sele
  const g=new Game({seed:104});g.mode='aventura';
  for(const mode of ['aventura','tranquilo']){
   g.mode=mode;
-  for(const d of [0,10500,16000,20000,28000]){
+  for(const d of [0,10500,16000,20000,28000,37900,71000,72200]){
    g.distance=d;setWeatherMode('auto');
-   const speed=g.speed,reference=physicsWind(d,mode,false);
+   const speed=g.speed,reference=physicsWind(d,mode,false),gust=flightGust(d,mode,false);
    for(const setting of ['spring','summer','autumn','winter','storm','rain','auto']){
     setWeatherMode(setting);
     assert.equal(g.speed,speed,`${mode}, ${d}, ${setting} altered physical motion`);
     assert.equal(physicsWind(d,mode,false),reference);
+    assert.equal(flightGust(d,mode,false),gust);
    }
   }
  }
  setWeatherMode('storm');
  assert.equal(physicsWind(16000,'aventura',true),0);
  assert.notEqual(journeyWind(16000,'aventura'),physicsWind(16000,'aventura'));
+});
+
+test('route gusts push the bird up and down while the tutorial stays calm',()=>{
+ const samples=Array.from({length:28},(_,i)=>71000+i*75);
+ for(const mode of ['aventura','tranquilo']){
+  const distances=samples.map(distance=>distance*(mode==='tranquilo'?.6:1));
+  const strengths=distances.map(distance=>flightGust(distance,mode));
+  assert.ok(Math.max(...strengths)>.3);
+  assert.ok(Math.min(...strengths)<-.3);
+  for(const sign of [-1,1]){
+   const g=new Game({seed:104});
+   g.mode=mode;g.state='playing';g.y=320;g.vy=0;g.nextSpawn=Infinity;
+   g.distance=distances[strengths.findIndex(value=>value*sign>.3)];
+   g.tick(STEP);
+   const baseline=FLIGHT.gravity*STEP;
+   assert.ok((g.vy-baseline)*sign>0);
+  }
+ }
+ assert.equal(flightGust(72000,'aventura',true),0);
 });
 
 test('ascending hawk preserves the wingbeat action instead of inverted dive art',()=>{

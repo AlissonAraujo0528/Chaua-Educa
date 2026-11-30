@@ -149,10 +149,28 @@ export class PixiTextureBank {
  snowSheet() {
   return this.bakeRenderTexture('snow-sheet', 48, 16, (container) => {
    const g = new Graphics();
-   g.circle(8, 8, 5).fill('#ffffff');
-   g.moveTo(19, 8).lineTo(29, 8).moveTo(24, 3).lineTo(24, 13)
-    .stroke({ color: '#f5fcff', width: 1.5, cap: 'round' });
-   g.circle(40, 8, 5).fill('#eaf8fb');
+   // Three six-sided crystals share one baked atlas and the same particle batch.
+   for(let cell=0;cell<3;cell++){
+    g.beginPath();
+    const cx=8+cell*16,cy=8,radius=cell===2?6.9:6.1;
+    for(let arm=0;arm<6;arm++){
+     const angle=arm*TAU/6+cell*.22;
+     const dx=Math.cos(angle),dy=Math.sin(angle);
+     const tipX=cx+dx*radius,tipY=cy+dy*radius;
+     const branchX=cx+dx*radius*.55,branchY=cy+dy*radius*.55;
+     g.moveTo(cx,cy).lineTo(tipX,tipY);
+     for(const side of [-1,1]){
+      const branch=angle+side*Math.PI/3;
+      g.moveTo(branchX,branchY).lineTo(branchX+Math.cos(branch)*2.15,branchY+Math.sin(branch)*2.15);
+     }
+     if(cell===1)g.moveTo(tipX-dy*.85,tipY+dx*.85).lineTo(tipX+dy*.85,tipY-dx*.85);
+     if(cell===2){
+      const next=angle+TAU/6;
+      g.moveTo(cx+dx*2.45,cy+dy*2.45).lineTo(cx+Math.cos(next)*2.45,cy+Math.sin(next)*2.45);
+     }
+    }
+    g.stroke({color:cell===0?'#e4f5ff':'#f5fbff',width:cell===0?1.2:.95,cap:'round',join:'round'});
+   }
    container.addChild(g);
   });
  }
