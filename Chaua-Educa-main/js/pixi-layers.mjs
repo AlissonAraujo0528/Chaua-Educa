@@ -37,7 +37,7 @@ export class PixiTextureBank {
      : new ImageSource(options);
    if (isHtmlImg) source.uploadMethodId = 'image';
    const full = image instanceof Texture ? image : new Texture({ source });
-   item = { source, full, frames: new Map() };
+   item = { image, source, full, frames: new Map() };
    this.entries.set(image, item);
    this.sources.add(item);
   }
@@ -91,7 +91,7 @@ export class PixiTextureBank {
  bakeRenderTexture(key, width, height, paint, repeat = false) {
   const existing = this.baked.get(key);
   if (existing && existing.width === width && existing.height === height) return existing;
-  if (existing) existing.destroy(true);
+  if (existing) { this.release(existing); existing.destroy(true); }
   const w = Math.max(1, Math.ceil(width));
   const h = Math.max(1, Math.ceil(height));
   const target = RenderTexture.create({ width: w, height: h, resolution: 1, autoGenerateMipmaps: false });
@@ -248,7 +248,7 @@ export class PixiTextureBank {
   const key = `bolt:${strikeIndex}:${bw}:${bh}`;
   if (this._lastBoltKey && this._lastBoltKey !== key) {
    const old = this.baked.get(this._lastBoltKey);
-   if (old) { old.destroy(true); this.baked.delete(this._lastBoltKey); }
+   if (old) { this.release(old); old.destroy(true); this.baked.delete(this._lastBoltKey); }
   }
   this._lastBoltKey = key;
   const tex = this.bakeRenderTexture(key, bw, bh, (container) => {
@@ -456,21 +456,17 @@ export class PixiTextureBank {
  }
 
  invalidateBaked() {
-  for (const tex of this.baked.values()) tex.destroy(true);
+  for (const tex of this.baked.values()) { this.release(tex); tex.destroy(true); }
   this.baked.clear();
   this.repeatTiles.clear();
   this._lastBoltKey = null;
  }
 
  destroy() {
-  for (const entry of this.sources) {
-   for (const tex of entry.frames.values()) tex.destroy();
-   entry.full.destroy(false);
-  }
-  this.sources.clear();
+  this.invalidateBaked();
+  for (const entry of this.sources) this.release(entry.image);
   for (const tex of this.gradients.values()) tex.destroy(true);
   this.gradients.clear();
-  this.invalidateBaked();
  }
 }
 
@@ -508,7 +504,7 @@ export class ParticlePoolLayer {
    p.tint = tint;
    p.anchorX = anchorX; p.anchorY = anchorY;
   }
-  if (!this.container.texture && texture) this.container.texture = texture;
+  if (i === 0 && this.container.texture?.source !== texture?.source) this.container.texture = texture;
  }
 
  end() {
@@ -524,7 +520,18 @@ export class ParticlePoolLayer {
   }
  }
 
+ resetTextures() {
+  this.count = 0;
+  this.lastCount = 0;
+  this.container.texture = null;
+  this.container.particleChildren.length = 0;
+  this.container.visible = false;
+  for(const particle of this.pool)particle.texture = Texture.EMPTY;
+  this.container.update();
+ }
+
  destroy() {
+  this.resetTextures();
   this.pool.length = 0;
   this.container.destroy();
  }

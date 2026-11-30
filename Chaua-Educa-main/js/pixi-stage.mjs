@@ -156,7 +156,15 @@ export class PixiStage {
   this.portraitTexture = null;
   this.streamSink = {
    gpu: true,
-   prepareImage: img => { if (img) this.textures.entry(img); },
+   prepareImage: (image,stage) => {
+    if(image)this.gpu.texture.bind(this.textures.entry(image).full);
+    if(stage===WINTER_CAP_ART.stages-1){
+     for(const kind of ['lower','upper']){
+      const fullSnow=images.get(`trees-${kind}-snow-04`);
+      if(fullSnow)this.gpu.texture.bind(this.textures.entry(fullSnow).full);
+     }
+    }
+   },
    releaseImage: img => { if (img) this.textures.release(img); }
   };
 
@@ -358,6 +366,12 @@ export class PixiStage {
   this.homeForegroundContainer.addChild(this.homeRefugeView, this.homeBirdHolder);
   root.addChild(this.homeForegroundContainer, this.homeLeafA, this.homeLeafB);
 
+  this.particleLayers = [
+   this.bgSnowLayer, this.seasonParticlesLayer, this.bgRainLayer, this.rainRipplesLayer,
+   this.dustLayer, this.treeSnowContactsLayer, this.treeRainImpactsLayer, this.treeDripsLayer,
+   this.actorSnowLayer, this.actorWaterLayer, this.breathLayer, this.gameplayPuffLayer,
+   this.gameplayChipLayer, this.gameplaySplinterLayer, this.fgRainLayer, this.fgSnowLayer
+  ];
   this.trackedPools = [
    this.windGustPool,
    this.treePairPool,
@@ -505,7 +519,9 @@ export class PixiStage {
  }
 
  onContextRestored() {
+  for(const layer of this.particleLayers)layer.resetTextures();
   this.textures.invalidateBaked();
+  this._winterStageStream?.restore(this.streamSink);
   this._horizMaskKey = '';
   this._viewMaskKey = '';
   this._homeClipKey = '';
@@ -927,7 +943,8 @@ export class PixiStage {
   const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE ? precomposedSnowStage(treeSnow) : 0;
   maybePrefetchFirstWinterStage(treeSnow, precomposedLevel);
 
-  const fullSnow = treeSnow >= 1 - 1e-6 || (precomposedLevel > 0 && winterDisplayStage === WINTER_CAP_ART.stages - 1);
+  const fullSnow = winterDisplayStage===undefined ? treeSnow>=1-1e-6 :
+   precomposedLevel>0&&winterDisplayStage===WINTER_CAP_ART.stages-1;
   const snowImg4 = fullSnow ? images.get(`trees-${kind}-snow-04`) : null;
   const image = snowImg4 || images.get(`trees-${kind}`);
   if (!image) { sideView.visible = false; return; }
@@ -959,6 +976,7 @@ export class PixiStage {
   }
 
   if (capImage && packed) {
+   this._winterStageStream?.markFirstDraw(packed[0], this.winterSceneTime);
    if (PRECOMPOSED_SNOW_COMPACT_STAGES && winterStageCacheMetrics.activeStage !== packed[0]) {
     winterStageCacheMetrics.copies++;
     winterStageCacheMetrics.predecodedHits++;
@@ -971,6 +989,7 @@ export class PixiStage {
    sideView.cap.position.set(px, upper ? join : y - f.anchor[1] * s);
    sideView.cap.setSize(packed[3] * s, packed[4] * s);
   } else {
+   if(snowImg4)this._winterStageStream?.markFirstDraw(winterDisplayStage,this.winterSceneTime);
    const capSrcY = upper ? sy + splice : sy + (treeSnow > 0 ? 0 : cy);
    const capSrcH = upper ? snowyTipEnd - splice : splice - (treeSnow > 0 ? 0 : cy);
    const capDestY = upper ? join : y + ((treeSnow > 0 ? 0 : cy) - f.anchor[1]) * s;
@@ -1072,6 +1091,7 @@ export class PixiStage {
    }
    sideView.cap.visible = true;
    if (preparedVariant && packed) {
+    this._winterStageStream?.markFirstDraw(packed[0], this.winterSceneTime);
     sideView.cap.texture = this.textures.frame(preparedVariant, packed[1], packed[2], packed[3], packed[4]);
     sideView.cap.position.set(left, -TREE_CAP_Y * scale);
     sideView.cap.setSize(TREE_CELL * scale, splice * scale);
@@ -1553,6 +1573,7 @@ export class PixiStage {
  renderGame(game, width, height, dpr, reduced, visualTime = 0, options = {}) {
   this.beginFrame(width, height, dpr);
   const sceneTime = game.sceneTime ?? game.elapsed;
+  this.winterSceneTime = sceneTime;
   const decoration = options.decoration || 'high';
   const low = decoration === 'low';
   const probe = activeProbe;
@@ -1562,7 +1583,8 @@ export class PixiStage {
   const fog = journeyFog(game, game.tutorial);
   const wind = journeyWind(game, game.mode, game.tutorial);
   const snow = surfaceSnow(game);
-  const winterDisplayStage = options.winterStageStream ? options.winterStageStream.update(this.streamSink, snow) : undefined;
+  this._winterStageStream = options.winterStageStream ?? null;
+  const winterDisplayStage = this._winterStageStream?.update(this.streamSink, snow);
   const wet = game.surfaceWeather?.wet ?? rain;
   const winter = winterAmount(game);
   const weatherMotion = (options.weatherMotion || this.weatherMotion).advance(sceneTime, {
@@ -1577,7 +1599,7 @@ export class PixiStage {
   );
   if (probe) probe.end('render.background', bgAt);
 
-  const baseView = flightViewport(width, height);
+  const baseView = options.getViewport?.() ?? flightViewport(width, height, options.safeInsets);
   const resetCamera = !Number.isFinite(this.cameraTime) || sceneTime < this.cameraTime;
   this.cameraTop = advanceFlightCamera(baseView, game.y, resetCamera ? undefined : this.cameraTop, sceneTime - (this.cameraTime ?? sceneTime), reduced);
   this.cameraTime = sceneTime;
@@ -2193,7 +2215,7 @@ export class PixiStage {
   const key = PRECOMPOSED_SNOW_COMPACT_STAGES ? winterStageKey(page) : winterCapKey(page);
   const image = images.get(key);
   if (!image) return false;
-  this.textures.entry(image);
+  this.streamSink.prepareImage(image,PRECOMPOSED_SNOW_COMPACT_STAGES?page:undefined);
   return true;
  }
 

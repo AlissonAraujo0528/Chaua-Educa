@@ -5,9 +5,9 @@ import {PRECOMPOSED_SNOW_COMPACT_STAGES,winterCapFrame,winterCapKey,winterStageF
 const COMPACT_STAGE_PACKED_SCRATCH=[0,0,0,0,0];
 export function resolveWinterCapArt(c,kind,stage,variant){
  if(PRECOMPOSED_SNOW_COMPACT_STAGES){
+  if(stage>0&&Number.isInteger(c?.winterDisplayStage))stage=c.winterDisplayStage;
   // Stage 15 for living trunks is supplied by the full-snow source atlas.
   if(stage===WINTER_CAP_ART.stages-1&&kind!=='special')return null;
-  if(stage>0&&Number.isInteger(c?.winterDisplayStage))stage=c.winterDisplayStage;
   const f=winterStageFrame(kind,stage,variant);
   if(!f)return null;
   COMPACT_STAGE_PACKED_SCRATCH[0]=stage;

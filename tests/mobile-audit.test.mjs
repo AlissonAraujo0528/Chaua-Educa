@@ -16,9 +16,10 @@ test('A/B modes default to Pixi WebGL and ignore legacy Canvas 2D requests',()=>
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-stage-prefetch'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-ab=winter-caps-compact-stages'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=precomposed-snow'),'pixi-webgl-winter');
- for(const v of ['winter-caps-compact-stages','compact-batched-flakes','pixi-webgl-winter','snow-mask-off','snow-flakes-off','static-season-bg']){
+ for(const v of ['winter-caps-compact-stages','pixi-webgl-winter','snow-mask-off','snow-flakes-off']){
   assert.equal(resolvePerfVariant('?perf-test=1&perf-ab='+v),v);
  }
+ assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=static-season-bg'),'pixi-webgl-winter');
  assert.equal(resolvePerfVariant('?perf-test=1&perf-ab=invalid'),'pixi-webgl-winter');
  const built=buildPerfTestUrl('https://example.test/Chaua-Educa/Chaua-Educa-main/?foo=bar',{ab:'winter-caps-compact-stages',level:'deep',hz:120,replay:true,weather:'winter'});
  const u=new URL(built);

@@ -57,7 +57,6 @@ npm test
 npm run test:browser
 npm run test:reference-art
 PERF_SECONDS=6 npm run benchmark:hotspots
-npm run benchmark:render-parts
 ```
 
 Cada suíte Chromium anexa suas capturas em `browser-<suíte>`. Os benchmarks guardam seus resultados nos artefatos do workflow manual. O CI estendido anexa comparações de Firefox/WebKit.

@@ -1,12 +1,16 @@
 // Native PixiJS v8 WebGL bootstrap and lifecycle wrapper for Home and Gameplay scenes.
-import {AbstractBitmapFont, Cache, Rectangle, Texture, ImageSource, WebGLRenderer, isWebGLSupported} from './vendor/pixi/pixi-8.6.6.mjs';
+import {AbstractBitmapFont, Cache, Rectangle, Texture, ImageSource, TextureSource, WebGLRenderer, isWebGLSupported} from './vendor/pixi/pixi-8.6.6.mjs';
 import {GLYPHS, GLYPH_URL} from './pixi-glyphs.mjs';
+import {loadImage} from './image-loader.mjs';
 import {PixiStage} from './pixi-stage.mjs';
 
 let glyphAtlas;
 function registerBitmapFonts(atlasBitmap){
  if(Cache.has('ChauaNunito-bitmap')&&Cache.has('ChauaNunitoOutline-bitmap'))return;
- const source=new ImageSource({resource:atlasBitmap,resolution:1,autoGenerateMipmaps:false});
+ const options={resource:atlasBitmap,resolution:1,autoGenerateMipmaps:false,
+  width:atlasBitmap.naturalWidth,height:atlasBitmap.naturalHeight};
+ const source=atlasBitmap instanceof HTMLImageElement?new TextureSource(options):new ImageSource(options);
+ if(atlasBitmap instanceof HTMLImageElement)source.uploadMethodId='image';
  const pageTexture=new Texture({source});
  for(const [fontName,yShift] of [['ChauaNunito',0],['ChauaNunitoOutline',80]]){
   if(Cache.has(`${fontName}-bitmap`))continue;
@@ -34,10 +38,7 @@ function registerBitmapFonts(atlasBitmap){
 }
 async function loadGlyphAtlas(){
  if(glyphAtlas){registerBitmapFonts(glyphAtlas);return glyphAtlas;}
- const atlas=new Image();
- atlas.src=GLYPH_URL.href;
- await atlas.decode();
- glyphAtlas=await createImageBitmap(atlas);
+ glyphAtlas=await loadImage(GLYPH_URL.href,{errorMessage:'Não foi possível carregar a fonte do jogo'});
  registerBitmapFonts(glyphAtlas);
  return glyphAtlas;
 }
@@ -50,13 +51,19 @@ function applyCustomBlendModes(gpu){
 }
 
 export async function createPixiRenderer(original, {background = true, quality = 'high', onContextLost = null, onContextRestored = null} = {}){
- if(!isWebGLSupported())throw new Error('WebGL indisponível neste dispositivo.');
+ if(!isWebGLSupported())throw new Error('WebGL indisponível neste dispositivo. Ative a aceleração gráfica do navegador.');
  const canvas=original;
  await loadGlyphAtlas();
  const gpu=new WebGLRenderer();
- await gpu.init({canvas,width:original.width,height:original.height,antialias:quality!=='low',resolution:1,backgroundAlpha:background?1:0});
- applyCustomBlendModes(gpu);
- const stage=new PixiStage(gpu);
+ let stage;
+ try {
+  await gpu.init({canvas,width:original.width,height:original.height,antialias:quality!=='low',resolution:1,backgroundAlpha:background?1:0});
+  applyCustomBlendModes(gpu);
+  stage=new PixiStage(gpu);
+ } catch(error) {
+  if(gpu.gl)gpu.destroy();
+  throw error;
+ }
  let contextLost=false;
  const handleLost=event=>{
   event.preventDefault();

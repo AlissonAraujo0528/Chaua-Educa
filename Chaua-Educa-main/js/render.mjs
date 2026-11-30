@@ -178,7 +178,13 @@ export class Renderer {
 
  releaseForestCaches() {}
 
- resetFlightPresentation() {}
+ resetFlightPresentation() {
+  this.winterStageStream?.resetFirstDraws();
+  this.treeDrips = new TreeDrips();
+  this.animalWeather = new AnimalWeather();
+  this.weatherMotion = new WeatherMotion();
+  if(this.pixiScene?.stage)this.pixiScene.stage.cameraTime=undefined;
+ }
 
  resize() {
   const rect=this.canvas?.getBoundingClientRect?.()??{width:this.canvas?.width||960,height:this.canvas?.height||640};

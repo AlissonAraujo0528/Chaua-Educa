@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Recupera o WebGL antes de permitir a retomada do voo e respeita a área segura do dispositivo no Pixi.
+- Envia os estágios de neve à GPU antes do uso e corrige a troca de texturas das partículas.
+- Atualiza a captura visual para WebGL e identifica a versão e a origem nos relatórios.
+
 ## 1.1.0
 
 - Consolida o PixiJS/WebGL, o fundo sazonal direto do atlas, o brilho das frutas sob chuva, o carregamento progressivo da neve e a cena persistente.

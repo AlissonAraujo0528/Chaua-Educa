@@ -19,7 +19,9 @@ export class WinterStageStream {
   this.direction=1;
   this.pending=null;
   this.decoded=null;
+  this.prepared=0;
   this.uploaded=0;
+  this.firstDraws=new Map();
   this.maxUploadMs=0;
   this.loadErrors=0;
   this.evicted=0;
@@ -35,13 +37,29 @@ export class WinterStageStream {
  }
 
  publish(stage,image,context){
-  const started=this.now();
-  context?.prepareImage?.(image);
-  this.maxUploadMs=Math.max(this.maxUploadMs,this.now()-started);
+  this.upload(image,stage,context);
+  this.prepared++;
   this.cache.set(winterStageKey(stage),image);
   this.resident.add(stage);
-  this.uploaded++;
   this.peakResident=Math.max(this.peakResident,this.resident.size);
+ }
+
+ upload(image,stage,context){
+  if(!context?.prepareImage)return;
+  const started=this.now();
+  context.prepareImage(image,stage);
+  this.maxUploadMs=Math.max(this.maxUploadMs,this.now()-started);
+  this.uploaded++;
+ }
+
+ restore(context){
+  for(const stage of this.resident)this.upload(this.cache.get(winterStageKey(stage)),stage,context);
+ }
+
+ resetFirstDraws(){this.firstDraws.clear();}
+
+ markFirstDraw(stage,sceneSeconds){
+  if(!this.firstDraws.has(stage))this.firstDraws.set(stage,{stage,sceneSeconds});
  }
 
  update(context,snow){
@@ -96,7 +114,7 @@ export class WinterStageStream {
  report(){
   return {resident:[...this.resident].sort((a,b)=>a-b),peakResident:this.peakResident,
    target:this.target,displayed:this.displayed,pending:this.pending,
-   uploaded:this.uploaded,evicted:this.evicted,stageMisses:this.misses,
+   prepared:this.prepared,uploaded:this.uploaded,firstDraws:[...this.firstDraws.values()],evicted:this.evicted,stageMisses:this.misses,
    maxUploadMs:Math.round(this.maxUploadMs*100)/100,loadErrors:this.loadErrors};
  }
 }

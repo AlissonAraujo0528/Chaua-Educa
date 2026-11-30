@@ -1,3 +1,4 @@
+import {readBuildProvenance} from './build-provenance.mjs';
 import {MatchPerformance,exportMatchReports,MATCH_PERF_SETTING} from './match-performance.mjs';
 import {seededRandom} from './encounters.mjs';
 import {FlightCues, nativeKeyboardTarget} from './flight-accessibility.mjs';
@@ -47,14 +48,16 @@ if(mobileDevice) $('.home-links').append($('#open-credits'));
 const quality=new VisualQuality(DB.readObject('chaua-visual-quality','auto'));
 const forestCanvas=$('#forest');
 let pixiScene=null,backendError=null;
+let graphicsBlocked=false;
+const graphicsWaitingMessage='O contexto gráfico foi perdido. Aguarde a imagem voltar ou recarregue a página.';
 try{
     const {createPixiRenderer}=await import('./pixi-renderer.mjs');
     pixiScene=await createPixiRenderer(forestCanvas,{
         background:true,
         quality:quality.level,
         onContextLost(){
-            if(['playing','countdown','arrival'].includes(game.state))
-                pauseFlight('O contexto gráfico foi reiniciado em segundo plano. Continue quando estiver pronto.');
+            setGraphicsBlocked(true,graphicsWaitingMessage);
+            if(['playing','countdown','arrival'].includes(game.state))pauseFlight(graphicsWaitingMessage);
         },
         onContextRestored(){
             sceneDirty=true;
@@ -73,27 +76,46 @@ renderer.homeMobileLayout=mobileDevice;
 // Deterministic seed for controlled winter A/B/C tests; normal gameplay is random.
 const diagnosticParams=new URLSearchParams(location.search);
 const diagnosticLink=diagnosticParams.get('perf-test')==='1';
-const matchPerformance=new MatchPerformance({enabled:!diagnosticLink&&DB.readObject(MATCH_PERF_SETTING,true)!==false});
+const autoMatchPerformance=!diagnosticLink&&DB.readObject(MATCH_PERF_SETTING,true)!==false;
+const matchPerformance=new MatchPerformance({enabled:autoMatchPerformance,
+    buildProvenance:readBuildProvenance({probeServer:autoMatchPerformance})});
 const matchDownloadButtons=document.querySelectorAll('[data-match-download]');
 
 const seedQuery=diagnosticParams.get('test-seed');
 let benchmarkFlight=null;
 
+function setGraphicsBlocked(blocked,message=''){
+    graphicsBlocked=blocked;
+    $('#resume-button').disabled=blocked;
+    $('#btnStart').disabled=blocked||!assetsReady||$('#inputPlayer').value.trim().length<3;
+    updateTrainingButton();updateChapterButtons();
+    if(game.state==='paused'){
+        $('#pause-message').textContent=message||'A imagem voltou. Continue quando estiver pronto.';
+        if(!blocked&&$('#pause-dialog').open)$('#resume-button').focus({preventScroll:true});
+    }
+    if(game.state==='menu'&&assetsReady){
+        $('#asset-status').hidden=!blocked;
+        if(blocked)$('#asset-status').textContent=message;
+    }
+}
+
 function drawScene(paint){
-    if(!pixiScene)return;
+    if(!pixiScene||pixiScene.isContextLost)return;
     try{
-        paint();
+        if(paint()&&graphicsBlocked){
+            renderer.flightBackend='pixi-webgl';
+            renderer.flightBackendError=null;
+            setGraphicsBlocked(false);
+        }
     }catch(error){
+        if(renderer.flightBackend==='pixi-webgl-failed')return;
         renderer.flightBackend='pixi-webgl-failed';
         renderer.flightBackendError=String(error.message||error);
         console.error('Falha ao desenhar a cena com Pixi WebGL',error);
         finishMatchPerformance('webgl-failed');
-        if(['playing','countdown','arrival'].includes(game.state)){
-            pauseFlight('Não foi possível renderizar a cena em WebGL. Recarregue a página para tentar novamente.');
-        }else{
-            $('#asset-status').hidden=false;
-            $('#asset-status').textContent='Não foi possível renderizar a floresta em WebGL. Recarregue a página para continuar.';
-        }
+        const message='Não foi possível renderizar a floresta em WebGL. Recarregue a página para continuar.';
+        setGraphicsBlocked(true,message);
+        if(['playing','countdown','arrival'].includes(game.state))pauseFlight(message);
     }
 }
 const beforeBenchmarkTick=game=>benchmarkFlight.replay.beforeTick(game);
@@ -288,7 +310,7 @@ function settleOpeningViewport() {
 // the normal resize-on-rotation safeguard from pausing the countdown itself.
 async function launchFlight(training = false, checkpoint = null, benchmark = null) {
     training = training === true;
-    if(openingFlight || !assetsReady || !['menu','ended','trained'].includes(game.state)) return;
+    if(openingFlight || graphicsBlocked || pixiScene?.isContextLost || !assetsReady || !['menu','ended','trained'].includes(game.state)) return;
     openingFlight = true;
     if(mobileDevice)document.activeElement?.blur();
     const mobile = isMobileFlightDevice(navigator, screen, matchMedia('(pointer: coarse)').matches);
@@ -306,7 +328,7 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
     } finally {
         openingFlight = false;
     }
-    if(document.hidden)return;
+    if(document.hidden||graphicsBlocked||pixiScene?.isContextLost)return;
     benchmark?.startCapture();
     start(training,checkpoint,benchmark);
     if(mobile && window.innerHeight > window.innerWidth)
@@ -458,7 +480,7 @@ updateWeatherUI();
 
 $('#inputPlayer').addEventListener('input', event => {
     const value = event.target.value;
-    $('#btnStart').disabled = !assetsReady || value.trim().length < 3;
+    $('#btnStart').disabled = graphicsBlocked || !assetsReady || value.trim().length < 3;
     $('#name-count').textContent = `${value.length}/24`;
     event.target.setCustomValidity('');updateChapterButtons();
 });
@@ -474,7 +496,7 @@ function updateChapterButtons(){
     const name=$('#inputPlayer').value.trim(),friendly=$('input[name=mode]:checked').value==='tranquilo';
     const checkpoint=friendly&&name.length>=3&&name.length<=24?DB.chapterCheckpoint(name):null;
     $('#continue-chapter-menu').hidden=!checkpoint;$('#chapter-menu-note').hidden=!checkpoint;
-    $('#continue-chapter-menu').disabled=!assetsReady;
+    $('#continue-chapter-menu').disabled=graphicsBlocked||!assetsReady;
     if(checkpoint)$('#continue-chapter-menu').textContent=`Retomar trecho ${checkpoint.stage+1} · ${STAGES[checkpoint.stage]}`;
 }
 for(const radio of document.querySelectorAll('input[name=mode]'))radio.addEventListener('change',updateChapterButtons);
@@ -497,7 +519,7 @@ function pauseFlight(message='Seu voo e seus poderes estão pausados.') {
     syncUI();
 }
 $('#pause-button').addEventListener('click', () => pauseFlight());
-$('#resume-button').addEventListener('click', () => { $('#pause-dialog').close(); clearInputs(); game.resume(); clock.reset(); lastTime=0; syncUI(); $('#flap-button').focus({preventScroll:true}); });
+$('#resume-button').addEventListener('click', () => { if(graphicsBlocked||pixiScene?.isContextLost)return; $('#pause-dialog').close(); clearInputs(); game.resume(); clock.reset(); lastTime=0; syncUI(); $('#flap-button').focus({preventScroll:true}); });
 $('#pause-dialog').addEventListener('cancel', event => { event.preventDefault(); $('#resume-button').click(); });
 $('#quiz-dialog').addEventListener('cancel', event => event.preventDefault());
 $('#result-dialog').addEventListener('cancel', event => { event.preventDefault(); home(); });
@@ -787,11 +809,13 @@ function frame(time) {
     game.reducedMotion=!benchmarkFlight&&reducedMotion.matches;
     if (needsResize) resize();
     const clockAt=probe?probe.begin('engine.advance'):0;
-    if(benchmarkFlight&&game.state==='quiz'){
-        benchmarkFlight.replay.answerQuiz(game);
-        clock.reset();
+    if(!graphicsBlocked&&!pixiScene?.isContextLost){
+        if(benchmarkFlight&&game.state==='quiz'){
+            benchmarkFlight.replay.answerQuiz(game);
+            clock.reset();
+        }
+        clock.advance(delta,benchmarkFlight?beforeBenchmarkTick:null);
     }
-    clock.advance(delta,benchmarkFlight?beforeBenchmarkTick:null);
     if(benchmarkFlight&&game.state==='ended'&&!benchmarkFlight.replay.finished)benchmarkFlight.replay.finish(game);
     if(probe)probe.end('engine.advance',clockAt);
     if(game.state!==previousState || time-lastHudTime>=80){
@@ -816,7 +840,7 @@ function frame(time) {
     const staticFrozen=game.state==='paused'||game.state==='quiz'||game.state==='trained'||game.state==='ended'||(game.state==='menu'&&openDialogEl!==null);
     const staticKey=staticFrozen?`${game.state}|${renderer.w}x${renderer.h}:${renderer.dpr}|${renderer.decoration}|${game.reducedMotion}|${assetsReady}|${getWeatherMode()}|${game.elapsed}|${game.stage}|${openDialogEl?.id||''}`:'';
     const shouldRender=!staticFrozen||sceneDirty||staticKey!==lastStaticKey;
-    if(shouldRender&&pixiScene&&assetsReady){
+    if(shouldRender&&pixiScene&&!pixiScene.isContextLost&&assetsReady){
         sceneDirty=false;lastStaticKey=staticKey;
         if (game.state === 'menu'){
             if(assetsReady&&time>=nextIdleWinterWarmAt&&renderer.warmNextWinterCap()){
@@ -887,7 +911,7 @@ async function prepareGameAssets(retry=false) {
         assetsReady=false;
         $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
         $('#asset-status').hidden=false;
-        $('#asset-status').textContent=`WebGL é necessário para abrir a floresta do Chauá. Ative a aceleração gráfica do navegador e recarregue a página.${backendError?` (${backendError})`:''}`;
+        $('#asset-status').textContent=`Não foi possível iniciar a floresta. ${backendError ?? 'WebGL indisponível.'}`;
         $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
         return;
     }
@@ -897,9 +921,10 @@ async function prepareGameAssets(retry=false) {
     $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
     try {
         await (retry?renderer.initializeAssets():renderer.ready);
-        pixiScene.warmup?.();
-        assetsReady=true;sceneDirty=true;nextIdleWinterWarmAt=performance.now()+900;$('#asset-status').hidden=true;
-        $('#btnStart').disabled=$('#inputPlayer').value.trim().length<3;
+        assetsReady=true;sceneDirty=true;nextIdleWinterWarmAt=performance.now()+900;
+        $('#asset-status').hidden=!graphicsBlocked;
+        if(graphicsBlocked)$('#asset-status').textContent=graphicsWaitingMessage;
+        $('#btnStart').disabled=graphicsBlocked||$('#inputPlayer').value.trim().length<3;
     } catch(error) {
         $('#asset-status').textContent=`As artes não carregaram. Verifique a conexão e tente novamente. ${error.message}`;
         $('#retry-assets').hidden=false;$('#retry-assets').disabled=false;
@@ -932,7 +957,7 @@ $('#missions-dialog').addEventListener('close',()=>{
 });
 
 function updateTrainingButton(){
-    $('#start-training').disabled=!assetsReady;
+    $('#start-training').disabled=graphicsBlocked||!assetsReady;
     $('#start-training').textContent=DB.tutorialCompleted()?'Repetir treino de voo':'Experimentar o voo · treino seguro';
 }
 $('#start-training').addEventListener('click',()=>{ void launchFlight(true); });
@@ -958,8 +983,6 @@ function showSettings(fromPause=false){
 const PERF_LAB_PRESETS=Object.freeze({
     'winter-default':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:true,weather:'winter'},
     'winter-compact':{ab:'winter-caps-compact-stages',level:'deep',hz:60,replay:true,weather:'winter'},
-    'winter-batched':{ab:'compact-batched-flakes',level:'deep',hz:60,replay:true,weather:'winter'},
-    'winter-pixi':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:true,weather:'winter'},
     'storm-deep':{ab:'pixi-webgl-winter',level:'deep',hz:60,replay:false,weather:'storm'}
 });
 function syncPerfLabControls(){
