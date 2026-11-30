@@ -85,3 +85,14 @@ test('wet wood emits a short fan of water from the contact edge',()=>{
  g.advanceEffects(STEP);
  assert.ok(drops[0].vy>speed);
 });
+
+test('a side strike throws wood and water away from the same face and breaks the shield visibly',()=>{
+ const {g}=setup();
+ g.y=385;g.surfaceWeather.wet=.8;g.shield=true;
+ g.collide({id:8,kind:'wood',x:g.x+5,top:120,bottom:320,hitSide:'bottom',
+  hitRect:{x:g.x+5,y:320,w:110,h:190,part:'fragile'},fragileSide:'bottom'});
+ const debris=g.particles.filter(p=>p.chip||p.waterImpact);
+ assert.equal(debris.length,21);
+ assert.ok(debris.every(p=>p.vx<0&&p.x===225&&p.y===385));
+ assert.equal(g.particles.filter(p=>p.shieldShard).length,8);
+});

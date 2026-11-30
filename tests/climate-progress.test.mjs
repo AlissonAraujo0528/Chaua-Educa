@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,STEP,MEDAL_SCORE} from '../Chaua-Educa-main/js/engine.mjs';
+import {Game,STEP} from '../Chaua-Educa-main/js/engine.mjs';
 import {JOURNEY_LENGTH} from '../Chaua-Educa-main/js/journey.mjs';
 import {CLIMATE_FLIGHT_REFERENCE,climateJourneyProgress,climateReferenceSeconds}
  from '../Chaua-Educa-main/js/climate-progress.mjs';
@@ -18,7 +18,6 @@ test('climate progress follows active flight seconds, not 1,000-point victory or
    assert.equal(climateJourneyProgress({elapsed:duration*.5,mode,seed,score,distance:JOURNEY_LENGTH}),halfway);
   }
  }
- assert.equal(MEDAL_SCORE,1000,'the optional medal must remain worth 1,000 points');
  assert.equal(JOURNEY_LENGTH,140000,'route geometry must use the planned campaign length');
 });
 

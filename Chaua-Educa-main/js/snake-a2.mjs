@@ -230,7 +230,12 @@ export function snakeA2Pose(s={},reduced=false){
    const frames=timing.key==='attack'?[2,3,4]:[1,0,0];
    return {key:'idle',frame:frames[frame(validTime(s.warningAge)/SNAKE_TIMING.warning,frames.length)],state:'alert'};
   }
-  case 'windup':return {key:timing.key,frame:frame(validTime(s.phaseAge)/timing.windup,4),state:'windup'};
+  case 'windup': {
+   const progress=clamp(validTime(s.phaseAge)/timing.windup);
+   // Reach the coiled pose earlier so the high strike has a readable cue.
+   const timingProgress=timing.key==='high'?progress*(1.5-.5*progress):progress;
+   return {key:timing.key,frame:frame(timingProgress,4),state:'windup'};
+  }
   case 'striking':return {key:timing.key,frame:4+frame(validTime(s.phaseAge)/timing.strike,2),state:'strike'};
   case 'recovering':{
    // Recoil through the intact windup poses in reverse. The former 5→6→7

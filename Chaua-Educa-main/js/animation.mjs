@@ -33,6 +33,18 @@ export function birdAnimation({wing=0,time=0,perched=false,landing=null,defeated
  if(impactProgress<.4)return {frame:flight.frame,next:14,blend:ease(impactProgress/.4)};
  return sequence(CLIPS.chaua.recoil,(impactProgress-.4)/.6);
 }
+// Reserve the end of the existing arrival for the bird to rest on the branch.
+export function refugeLandingPose(progress, fromY, fromX, refuge, reduced = false){
+ const travel = reduced ? 1 : clamp(progress / .8);
+ const approach = ease(travel);
+ const flare = Math.sin(travel * Math.PI) ** 2;
+ return {
+  x: fromX + (refuge.x - fromX) * approach,
+  y: fromY + (refuge.y - fromY) * approach - 22 * flare,
+  angle: -.28 * flare,
+  progress: travel,
+ };
+}
 export function hawkAnimation(e,time=0,reduced=false){
  if(e.retreat||e.dazed)return sequence(CLIPS.hawk.recoil,reduced?1:(e.retreatTime||0)/.7);
  if(reduced||e.warning>0)return HAWK_WARNING_FRAME;

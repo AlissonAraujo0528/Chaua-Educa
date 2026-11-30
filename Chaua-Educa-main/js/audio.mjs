@@ -4,7 +4,7 @@ const AUDIO_NOTES = Object.freeze({
     countdown: [440], 'snake-warning': [330, 220], 'hawk-warning': [740, 494], fruit: [660, 880],
     shield: [330, 494, 660], 'shield-break': [220, 147], feather: [523, 659, 784, 1046],
     'feather-end': [660, 440], pepper: [440, 554, 659, 880, 1108], 'pepper-end': [880, 659, 440],
-    'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
+    'flock-greeting': [], 'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
     incorrect: [260, 196], lose: [392, 330, 220], win: [523, 659, 784, 1046, 1318]
 });
 
@@ -14,7 +14,7 @@ const THUNDER_CLIPS = Object.freeze([
     Object.freeze({offset: .04, duration: 2.45, delay: .54, gain: .53}) // long: ~2.38–2.53 s
 ]);
 
-const THUNDER_MIX_BOOST = 1.24;
+const THUNDER_MIX_BOOST = 1.58;
 const SHORT_VOLUME_TYPES = new Set(['countdown','snake-warning','hawk-warning','feather-end','pepper-end']);
 
 // Local wind ambience plus two CC0 real thunder recordings. No synthesized thunder crackle.
@@ -91,6 +91,11 @@ export class ForestAudio {
                 if(now-this.lastFlap<.15)return;
                 this.lastFlap=now;this.tone(210,now,.09,.15,'triangle',70);this.tone(140,now+.02,.07,.12,'sine',50);return;
             }
+            if(type==='flock-greeting'){
+                this.tone(1620,now,.085,.075,'sine',2450);
+                this.tone(2250,now+.105,.14,.067,'sine',1550);
+                return;
+            }
             const seq = notes[type];
             const vol = SHORT_VOLUME_TYPES.has(type) ? .08 : .18;
             const wave = type === 'shield-break' ? 'triangle' : 'sine';
@@ -158,7 +163,7 @@ export class ForestAudio {
             const usable=Math.max(.1,Math.min(clip.duration,this.thunderBuffer.duration-clip.offset));
             const playbackRate=Math.max(.97,Math.min(1.03,1+((strike.pitch??1)-1)*.28));
             const start=now+clip.delay;
-            const gainValue=Math.min(.88,Math.max(.04,storm*clip.gain*(strike.amplitude??1)*THUNDER_MIX_BOOST));
+            const gainValue=Math.min(.98,Math.max(.04,storm*clip.gain*(strike.amplitude??1)*THUNDER_MIX_BOOST));
             const source=c.createBufferSource(),gain=c.createGain();
             source.buffer=this.thunderBuffer;
             source.playbackRate.setValueAtTime(playbackRate,now);

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.10
+
+- Concede a Medalha do Reencontro ao pousar no refúgio, com dois chauás reagindo e um chamado curto.
+- Dá uma pose de preparação ao gavião, destaca a contração da cobra no bote alto e anima a mordida ao coletar fruta.
+- Faz farpas, neve e água saírem na direção do impacto e distingue a quebra do escudo.
+
+## 1.1.9
+
+- Restaura a chegada ao refúgio por distância e a medalha opcional de 1.000 pontos, como na 1.1.6.
+
+## 1.1.8
+
+- Dá ao Chauá uma freada antes do pouso e mantém a pose no galho até a tela de resultado.
+
+## 1.1.7
+
+- Exige os quatro trechos e 1.000 pontos para vencer, com oportunidades de pontuar no último trecho.
+- Mostra quatro chauás esperando pelo jogador na árvore do refúgio.
+- Antecipa a preparação do bote, prolonga as poses e aumenta a presença dos trovões.
+
 ## 1.1.6
 
 - Adiciona quatro poses ao bote do gavião com uma folha própria.

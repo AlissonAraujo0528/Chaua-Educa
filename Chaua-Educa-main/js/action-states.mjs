@@ -26,6 +26,7 @@ export function parrotAction(p = {}) {
  }
  if(Number.isFinite(p.shieldHitAge)&&p.shieldHitAge>=0&&p.shieldHitAge<ACTION_TIMINGS.shieldRebound)
    return {state:'shield-rebound',sheet:'parrot-impact',frame:SHIELD_REBOUND_FRAMES[frame(SHIELD_REBOUND_FRAMES.length,p.shieldHitAge/ACTION_TIMINGS.shieldRebound)]};
+ if(p.reaction>.145)return {state:'bite',sheet:'parrot-bite',frame:0};
  const t=Number.isFinite(p.time)?p.time:0;
  const wing=Number.isFinite(p.wing)?p.wing:0;
  return {state:wing>0?'flapping':'gliding',sheet:'parrot-flight',
@@ -33,13 +34,14 @@ export function parrotAction(p = {}) {
 }
 // Select the authored attack frames without changing the hawk collision shape.
 export function hawkStrikeFrame(hawk,playerX,playerY,hit=false){
- if(hawk.retreat||hawk.harmless||hawk.warning>0)return null;
- if(hit)return 2;
+ if(hawk.retreat||hawk.warning>0)return null;
+ if(hit)return hawk.harmless?null:2;
  const approach=hawk.x-playerX;
- if(hawk.phase!=='crossing'||approach< -48||approach>175||Math.abs(hawk.y-playerY)>105)return null;
+ if(hawk.phase==='leaving')return approach>=-120?3:null;
+ if(hawk.harmless||hawk.phase!=='crossing'||approach>300||Math.abs(hawk.y-playerY)>145)return null;
  if(approach<0)return 3;
- if(approach<=65)return 2;
- return approach<=110?1:0;
+ if(approach<=95)return 2;
+ return approach<=190?1:0;
 }
 export function hawkAction(e={},time=0,reduced=false) {
  if(reduced||e.warning>0)return null;

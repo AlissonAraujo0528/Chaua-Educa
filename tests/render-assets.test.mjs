@@ -23,14 +23,9 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
  t.after(()=>{if(prevImage===undefined)delete globalThis.Image;else globalThis.Image=prevImage;});
  globalThis.Image=class {
   naturalWidth=627;naturalHeight=627;width=627;height=627;complete=true;
-  set src(value){this.url=value;
+  set src(value){this.url=value;if(!value)return;
    const page=Object.values(ASSET_CATALOG).find(p=>new URL(value).pathname.endsWith(p.path.slice(2)));
    if(page){this.naturalWidth=page.width;this.naturalHeight=page.height;this.width=page.width;this.height=page.height;}
-   if(value.includes('/public/snake/')){this.naturalWidth=1536;this.naturalHeight=768;this.width=1536;this.height=768;}
-   else if(value.includes('/public/parrot/fly/')){this.naturalWidth=1024;this.naturalHeight=512;this.width=1024;this.height=512;}
-   else if(value.includes('/public/parrot/animations/')){this.naturalWidth=768;this.naturalHeight=512;this.width=768;this.height=512;}
-   else if(value.includes('/public/hawk/fly/')){this.naturalWidth=1280;this.naturalHeight=640;this.width=1280;this.height=640;}
-   else if(value.includes('/public/hawk/animations/stunned.webp')){this.naturalWidth=960;this.naturalHeight=640;this.width=960;this.height=640;}
    queueMicrotask(()=>this.onload?.());}
  };
  const {stage}=await createNodePixiStage(t);

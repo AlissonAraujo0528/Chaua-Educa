@@ -67,7 +67,7 @@ const cases=[
      };
      return {keys:loaded,flag:action.hasActionSheet('hawk-flight')&&action.hasActionSheet('parrot-flight')};
    });
-   const expected=4;
+   const expected=6;
    assert.equal(loaded.flag,true);
    assert.equal(loaded.keys.length,expected,'Missing real WebP sheets '+JSON.stringify(loaded));
    for(const [name,kind,t] of which){

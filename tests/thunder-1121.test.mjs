@@ -151,7 +151,7 @@ test('thunder is boosted above its old mix ceiling without exceeding the new cap
  const {audio}=await harness();
  audio.playThunder(1,{index:0,amplitude:1});
  const [near]=audio.thunderVoices;
- assert.ok(near.gain.gain.value>.72&&near.gain.gain.value<=.88);
+ assert.ok(near.gain.gain.value>.88&&near.gain.gain.value<=.98);
  audio.playThunder(.5,{index:0,amplitude:1});
  const [,distant]=audio.thunderVoices;
  assert.ok(distant.gain.gain.value<near.gain.gain.value);
