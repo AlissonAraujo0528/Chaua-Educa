@@ -20,7 +20,7 @@ import { ForestAudio } from './audio.mjs';
 import { SOURCES } from './questions.mjs';
 import { FOODS } from './foods.mjs';
 import DB from './database.js';
-import { Game, FlightClock, HEIGHT, STAGES, MEDAL_SCORE } from './engine.mjs';
+import { Game, FlightClock, HEIGHT, STAGES } from './engine.mjs';
 import {journeyProgress} from './journey.mjs';
 import {GAME_VERSION} from './version.mjs';
 import { Renderer } from './render.mjs';
@@ -765,11 +765,7 @@ function syncUI() {
     hudText('#score',game.score);
     hudText('#stage-name',game.tutorial ? (LESSONS[game.tutorial.step]?.title || 'Treino concluído') : STAGES[game.stage]);
     const progress=game.tutorial ? game.tutorial.step/LESSONS.length*100 : Math.min(100,journeyProgress(game)*100);
-    let destination = `Abrigo · ${Math.floor(progress)}%`;
-    if(game.tutorial)destination=tutorialInstruction(game.tutorial);
-    else if(game.refuge)destination='Alinhe o voo com o bando';
-    else if(progress>=100&&game.score<MEDAL_SCORE)destination=`Faltam ${MEDAL_SCORE-game.score} pontos para o abrigo`;
-    hudText('#journey-destination',destination);
+    hudText('#journey-destination',game.tutorial ? tutorialInstruction(game.tutorial) : game.refuge?'Alinhe o voo com o bando':`Abrigo · ${Math.floor(progress)}%`);
     const barProgress=Math.round(progress*10)/10;
     if(barProgress!==lastHudProgress){hud('#progress-fill').style.transform=`scaleX(${barProgress/100})`;lastHudProgress=barProgress;}
     hudAttribute('#progress-track','aria-valuenow',Math.floor(progress));

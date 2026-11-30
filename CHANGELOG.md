@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.9
+
+- Restaura a chegada ao refúgio por distância e a medalha opcional de 1.000 pontos, como na 1.1.6.
+
 ## 1.1.8
 
 - Dá ao Chauá uma freada antes do pouso e mantém a pose no galho até a tela de resultado.

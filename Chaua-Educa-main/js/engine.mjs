@@ -904,11 +904,8 @@ export class Game {
         this.nextSpawn = plan.interval;
     }
 
-    get canReachRefuge() {
-        return this.distance >= journeyLength(this.mode) && this.score >= MEDAL_SCORE;
-    }
     advanceJourney(dt) {
-        if(!this.canReachRefuge)return;
+        if(this.distance<journeyLength(this.mode))return;
         const danger=hasApproachingDanger(this.entities, this.x);
         if(danger || (this.quizDue&&!this.refuge))return;
         if(!this.refuge){this.refuge={x:Math.max(this.width,this.viewWidth||this.width)+220,y:320};this.onEvent({type:'refuge'});}
@@ -1020,7 +1017,7 @@ export class Game {
             if (this.state !== 'playing') return;
         }
         this.nextSpawn -= dt;
-        if (this.nextSpawn <= 0 && !this.quizDue && !this.canReachRefuge) {
+        if (this.nextSpawn <= 0 && !this.quizDue && this.distance<journeyLength(this.mode)) {
             const probe=activeProbe,spawnAt=probe?probe.begin('engine.spawn'):0;
             this.spawn();
             if(probe)probe.end('engine.spawn',spawnAt);

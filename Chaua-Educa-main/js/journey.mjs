@@ -1,4 +1,4 @@
-// Mode-specific world routes target six active minutes before the final score gate.
+// Mode-specific world routes target six active minutes, independently of score.
 export const CAMPAIGN_TARGET_SECONDS=360;
 export const JOURNEY_LENGTH=140000;
 export const JOURNEY_LENGTHS=Object.freeze({aventura:JOURNEY_LENGTH,tranquilo:84000});

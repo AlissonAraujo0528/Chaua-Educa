@@ -36,13 +36,13 @@ test('friendly mode can arrive after a wrong answer; reduced motion skips landin
  g.start();assert.equal(g.arrival,null);assert.equal(g.refuge,null);assert.equal(g.distance,0);
 });
 
-test('refuge requires both a completed route and 1,000 points in either mode',()=>{
+test('route completion opens refuge without a score grind, and an early medal cannot skip chapters',()=>{
  for(const mode of ['aventura','tranquilo']){
-  const g=flight();g.mode=mode;g.stage=3;g.score=999;g.distance=journeyLength(mode);g.y=320;g.vy=0;g.advanceJourney(STEP);
-  assert.equal(g.refuge,null);assert.equal(journeyProgress(g),1);
-  g.nextSpawn=0;g.tick(STEP);assert.ok(g.entities.length>0,'the final stretch still offers scoring encounters');
-  g.entities=[];g.addScore(1);g.advanceJourney(STEP);
-  assert.ok(g.refuge);assert.equal(g.score,1000);
+  const g=flight();g.mode=mode;g.score=0;g.distance=journeyLength(mode);g.advanceJourney(STEP);
+  assert.ok(g.refuge);assert.equal(journeyProgress(g),1);
+  g.refuge.x=330;g.y=320;g.advanceJourney(STEP);
+  g.reducedMotion=true;g.tick(STEP);
+  assert.equal(g.won,true);assert.equal(g.medal,false);
   const early=flight();early.mode=mode;early.distance=journeyLength(mode)*.5;early.addScore(1000);early.advanceJourney(STEP);
   assert.equal(early.medal,true);assert.equal(early.refuge,null);early.nextSpawn=0;early.tick(STEP);
   assert.ok(early.entities.length>0,'medal cannot stop the encounters before route completion');
