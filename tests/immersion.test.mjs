@@ -13,16 +13,21 @@ test('collection feedback captures doubled score without duplicate scoring',()=>
  const g=new Game();g.state='playing';g.feather=3;g.collect({kind:'fruit',x:220,y:300,variety:0});
  assert.equal(g.score,6);assert.equal(g.popups.at(-1).text,'+6');assert.equal(g.popups.at(-1).gold,true);
  assert.ok(g.collectPulse>0);assert.ok(g.particles.every(p=>p.spark));
+ const seeds=g.particles.filter(p=>p.seed);
+ assert.equal(seeds.length,5);
+ g.advanceEffects(.045);assert.ok(seeds.every(p=>p.delay>0));
+ g.advanceEffects(.05);assert.ok(seeds.every(p=>p.delay===0));
  g.advanceEffects(1);assert.equal(g.popups.length,0);assert.equal(g.collectPulse,0);assert.equal(g.score,6);
 });
 test('power expiration occurs once and freezes during quiz and pause',()=>{
  const g=new Game(),events=[];g.onEvent=e=>events.push(e);g.state='quiz';g.feather=STEP;g.collectPulse=.2;
  const distance=g.distance;g.tick(STEP);assert.equal(g.feather,STEP);assert.equal(g.collectPulse,.2);
  g.state='paused';g.tick(STEP);assert.equal(g.feather,STEP);assert.equal(g.distance,distance);
- g.state='playing';g.nextSpawn=Infinity;g.tick(STEP);
- assert.equal(g.feather,0);assert.ok(g.powerFade>0);g.tick(STEP);
+ g.state='playing';g.nextSpawn=Infinity;g.pepper=STEP;g.tick(STEP);
+ assert.equal(g.feather,0);assert.ok(g.featherFade>0&&g.pepperFade>0);g.tick(STEP);
  assert.equal(events.filter(e=>e.type==='feather-end').length,1);
- g.power('feather');assert.equal(g.powerFade,0);
+ g.power('feather');assert.equal(g.featherFade,0);assert.ok(g.pepperFade>0);
+ assert.equal(events.filter(e=>e.type==='pepper-end').length,1);
 });
 test('world distance is integrated and frozen on pause, independent of graphics',()=>{
  const g=new Game();g.state='playing';g.nextSpawn=Infinity;
@@ -64,4 +69,16 @@ test('rapid collection feedback has a bounded simultaneous voice count',()=>{
  const audio=new ForestAudio(fakeAudio);audio.setEnabled(true);
  for(let i=0;i<100;i++)audio.play('fruit');
  assert.equal(audio.voices,24);
+});
+
+test('particle reuse clears retired water, snow, shield and seed metadata',()=>{
+ const g=new Game();g.state='playing';
+ for(const key of ['waterImpact','shieldShard','snowDust','seed']){
+   g.particles=[{x:0,y:0,life:.01,vx:0,vy:0,[key]:true,delay:.01}];
+   g.visual(.5);g.advanceEffects(.1);assert.equal(g.particles.length,0);
+   g.flapCooldown=0;g.flap(true);
+   const puff=g.visual(.5).particles[0];
+   assert.equal(puff.puff,true);assert.equal(puff[key],false);
+   assert.equal(puff.delay,0);
+ }
 });

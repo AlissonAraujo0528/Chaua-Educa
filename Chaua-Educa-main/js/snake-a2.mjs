@@ -223,7 +223,7 @@ export function snakeA2Pose(s={},reduced=false){
   }
   return {key:'stunned',frame:reduced?3:f,state:'shield-stunned'};
  }
- if(reduced)return {key:'idle',frame:0,state:'idle'};
+ // Reduced motion preserves the threat poses that define the collision mask.
  const timing=snakeAttack(s);
  switch(s.phase){
   case 'warning':{

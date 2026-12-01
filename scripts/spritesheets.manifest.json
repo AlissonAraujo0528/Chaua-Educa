@@ -24,10 +24,10 @@
     },
     {
       "path": "Chaua-Educa-main/public/parrot/animations/bite.webp",
-      "width": 256,
+      "width": 512,
       "height": 256,
-      "bytes": 5672,
-      "sha256": "6b04032ef2a834c17dbac6b7c95036c0e221a95abaaeaea0c0803be8bab9677a"
+      "bytes": 11832,
+      "sha256": "acf8ce08840e37fac7c0f92e934360442296ca160aab874cd6e1eefbcb965bf8"
     },
     {
       "path": "Chaua-Educa-main/public/parrot/animations/impact.webp",

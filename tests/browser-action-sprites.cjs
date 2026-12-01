@@ -56,9 +56,10 @@ const fs=require('node:fs'),path=require('node:path');
     return {left,width:right-left+1};
    };
    const {actionSheets}=await import('/js/action-sheets.mjs');
-   const biteWidth=opaqueHorizontalBounds(actionSheets.get('parrot-bite'),256,0).width;
+   const biteBounds=[0,1].map(i=>opaqueHorizontalBounds(actionSheets.get('parrot-bite'),256,i));
    const glideWidth=opaqueHorizontalBounds(actionSheets.get('parrot-flight'),256,3).width;
-   if(Math.abs(biteWidth-glideWidth)>4)throw Error(`Bite scale jumps: ${biteWidth} vs. ${glideWidth} pixels`);
+   if(biteBounds.some(b=>Math.abs(b.width-glideWidth)>4)||Math.abs(biteBounds[0].left-biteBounds[1].left)>2)
+    throw Error(`Bite scale or anchor jumps: ${JSON.stringify(biteBounds)} vs. ${glideWidth} pixels`);
    const hawkFlight=opaqueHorizontalBounds(actionSheets.get('hawk-flight'),320,0);
    const hawkStrike=Array.from({length:4},(_,i)=>opaqueHorizontalBounds(actionSheets.get('hawk-strike'),320,i));
    if(hawkStrike.some(bounds=>Math.abs(bounds.width-hawkFlight.width)>hawkFlight.width*.12))
