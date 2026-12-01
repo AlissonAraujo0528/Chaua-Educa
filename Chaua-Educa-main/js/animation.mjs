@@ -1,3 +1,5 @@
+import {hawkFlightProgress} from './animals.mjs';
+
 const clamp=v=>Math.max(0,Math.min(1,v));
 const ease=v=>{const t=clamp(v);return t*t*(3-2*t);};
 export function sequence(frames,progress,loop=false){
@@ -49,7 +51,10 @@ export function hawkAnimation(e,time=0,reduced=false){
  if(e.retreat||e.dazed)return sequence(CLIPS.hawk.recoil,reduced?1:(e.retreatTime||0)/.7);
  if(reduced||e.warning>0)return HAWK_WARNING_FRAME;
  if(e.phase==='leaving')return flightFrame(CLIPS.hawk.glide,time*.7);
- if(e.dive)return flightFrame(CLIPS.hawk.dive,(Math.sin(time*4)+1)/2);
+ if(e.dive){
+  const frame=CLIPS.hawk.dive[hawkFlightProgress(e,e.x)<.36?0:1];
+  return {frame,next:frame,blend:0};
+ }
  const cycle=(time*1.6+(e.id||0)*.37)%2.6;
  if(cycle>1.5)return flightFrame(CLIPS.hawk.glide,(cycle-1.5)*.5);
  return flightFrame(CLIPS.hawk.flight,cycle/1.5*2.2);

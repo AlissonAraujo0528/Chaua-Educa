@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.13
+
+- Evita que partículas reutilizadas herdem a aparência de impactos anteriores.
+- Preserva as poses de ameaça da cobra em movimento reduzido e sincroniza o gavião com a trajetória do ataque.
+- Suaviza o fim da batida de asas, acrescenta o fechamento do bico à mordida e dá finais próprios à pena e ao turbo.
+- Ancora as patas dos chauás no galho durante a saudação.
+
+## 1.1.12
+
+- Corrige a escala e a ancoragem da preparação do gavião e aproxima os chauás animados da escala do bando.
+- Mantém o formato das gotas do impacto enquanto estão no ar.
+
 ## 1.1.11
 
 - Mostra a floresta antes do primeiro quadro WebGL e mantém a tela inicial estável ao digitar o nome.

@@ -229,6 +229,7 @@ export class Game {
             // must not turn the next leaf, chip or spark into another species.
             dst.feather=false;dst.chip=false;dst.splinter=false;
             dst.seed=false;dst.puff=false;dst.spark=false;dst.rotation=undefined;
+            dst.waterImpact=false;dst.shieldShard=false;dst.snowDust=false;dst.delay=0;
             Object.assign(dst,src);
             dst.x=lerp(src.prevX??src.x,src.x);
             dst.y=lerp(src.prevY??src.y,src.y);
@@ -259,7 +260,7 @@ export class Game {
             mode, state: 'menu', elapsed: 0, sceneTime: 0, distance: 0, score: 0, fruits: 0, correct: 0,
             shield: false, feather: 0, pepper: 0, invincible: 0, held: false, holdAge: 0,
             flapCooldown: 0, pendingTap: 0, stamina: 1, wing: 0, flapImpulse: 0, angle: 0, y: HEIGHT * .48,
-            vy: 0, countdown: 2.4, entities: [], particles: [], popups: [], collectPulse: 0, powerFade: 0, nextSpawn: 1.5,
+            vy: 0, countdown: 2.4, entities: [], particles: [], popups: [], collectPulse: 0, featherFade: 0, pepperFade: 0, nextSpawn: 1.5,
             sequence: 0, snakeSequence:0, hawkSequence:0, postHawkRecovery:false, foodSequence:0, lastGap: 320, lastPattern: null, encounterHistory: [], question: null, questionPool: [],
             answerResult: null, quizPending: false, nextQuizAt: QUIZ_INTERVAL, reviewIds: [], reason: '', stage: 0, nextId: 1, hit: null, impactRemaining: 0, shakeTime: 0, shakeDuration: 0, shakeIntensity: 0,
         });
@@ -360,8 +361,8 @@ export class Game {
         if (kind === 'shield' && this.shield) { this.onEvent({type:'shield-kept'}); return; }
         const renewed=(kind==='feather' && this.feather>0) || (kind==='pepper' && this.pepper>0);
         if (kind === 'shield') this.shield = true;
-        if (kind === 'feather') {this.feather = FEATHER_SECONDS;this.powerFade=0;}
-        if (kind === 'pepper') {this.pepper = 6.0;this.triggerShake(5, 0.16);this.powerFade=0;}
+        if (kind === 'feather') {this.feather = FEATHER_SECONDS;this.featherFade=0;}
+        if (kind === 'pepper') {this.pepper = 6.0;this.triggerShake(5, 0.16);this.pepperFade=0;}
         this.onEvent({ type: kind, renewed });
         if(kind!=='pepper')this.burst(this.x, this.y, kind==='shield'?'#aedf8d':'#ffd76b',12);
     }
@@ -516,7 +517,7 @@ export class Game {
             }
         }
         this.onEvent({ type: 'fruit', fruit: FOODS[entity.variety ?? 0].id });
-        this.collectPulse=.26;
+        this.collectPulse=ACTION_TIMINGS.fruitReaction;
         this.fruitBurst(entity.x, entity.y, entity.variety ?? 0, multiplier);
         this.quizPending = true; // One pending discovery, regardless of fruit count.
     }
@@ -593,7 +594,7 @@ export class Game {
                 life: 1.0 + random() * 0.4,
                 maxLife: 1.4,
                 color: seedColors[s % seedColors.length],
-                spark: true, seed: true,
+                spark: true, seed: true, delay: ACTION_TIMINGS.biteOpen,
                 size: 6.5 + random() * 1.5,
                 rotation: random() * Math.PI * 2,
                 spin: (random() - 0.5) * 9
@@ -698,7 +699,8 @@ export class Game {
 
     advanceEffects(dt) {
         this.collectPulse=Math.max(0,this.collectPulse-dt);
-        this.powerFade=Math.max(0,this.powerFade-dt);
+        this.featherFade=Math.max(0,this.featherFade-dt);
+        this.pepperFade=Math.max(0,this.pepperFade-dt);
         this.flapImpulse=Math.max(0,this.flapImpulse-dt*5.0);
         if(this.shakeTime>0){this.shakeTime=Math.max(0,this.shakeTime-dt);if(this.shakeTime===0){this.shakeDuration=0;this.shakeIntensity=0;}}
         let deadPopups=false;
@@ -724,6 +726,10 @@ export class Game {
         let deadParticles=false;
         for(let i=0;i<this.particles.length;i++) {
             const p=this.particles[i];
+            if(p.delay>0){
+                p.delay=Math.max(0,p.delay-dt);
+                if(p.delay>0)continue;
+            }
             p.prevX=p.x;p.prevY=p.y;
             if(Number.isFinite(p.rotation))p.prevRotation=p.rotation;
             p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
@@ -980,10 +986,10 @@ export class Game {
         this.stageAge+=dt;
         const previousFeather=this.feather;
         this.feather = Math.max(0, this.feather - dt);
-        if(previousFeather>0 && this.feather===0){this.powerFade=.5;this.onEvent({type:'feather-end'});}
+        if(previousFeather>0 && this.feather===0){this.featherFade=ACTION_TIMINGS.featherFade;this.onEvent({type:'feather-end'});}
         const previousPepper=this.pepper;
         this.pepper=Math.max(0,this.pepper-dt);
-        if(previousPepper>0 && this.pepper===0){this.powerFade=.5;this.onEvent({type:'pepper-end'});}
+        if(previousPepper>0 && this.pepper===0){this.pepperFade=ACTION_TIMINGS.pepperFade;this.onEvent({type:'pepper-end'});}
         this.invincible = Math.max(0, this.invincible - dt);
         this.flapCooldown = Math.max(0, this.flapCooldown - dt);
         this.wing = Math.max(0, this.wing - dt * 4);

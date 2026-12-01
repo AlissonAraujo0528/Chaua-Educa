@@ -27,15 +27,17 @@ test('pause freezes both animal phases and warning clocks',()=>{
  const before=JSON.stringify(g.entities);for(let i=0;i<240;i++)g.tick(STEP);assert.equal(JSON.stringify(g.entities),before);
 });
 
-test('reduced motion keeps the snake collider on the static rendered head in every phase',()=>{
+test('reduced motion preserves the snake collision poses in every phase',()=>{
  const g=new Game();
  for(const branch of [false,true]){
   const wood={kind:'wood',x:400,top:180,bottom:420,snake:{branch,retreat:false}};
-  const shown=g.snakeRects(wood);
-  g.reducedMotion=true;
-  for(const phase of ['watching','warning','windup','striking','recovering','spent','leaving'])for(const age of [.1,.4,.8,1,1.3,1.6,2,4]){
-   wood.snake={branch,retreat:false,phase,age};assert.deepEqual(g.snakeRects(wood),shown,`${branch} ${phase} ${age}`);
-  }
+  for(const attackType of ['frontal','alto','varredura'])
+   for(const phase of ['watching','warning','windup','striking','recovering','spent','leaving'])
+    for(const phaseAge of [.1,.2,.4]){
+     wood.snake={branch,retreat:false,phase,phaseAge,attackType};
+     g.reducedMotion=false;const shown=g.snakeRects(wood);
+     g.reducedMotion=true;assert.deepEqual(g.snakeRects(wood),shown,`${branch} ${attackType} ${phase} ${phaseAge}`);
+    }
   g.reducedMotion=false;wood.snake={branch,retreat:false,phase:'striking',phaseAge:0,age:1};const moving=g.snakeRects(wood);
   wood.snake.phaseAge=.2;assert.notDeepEqual(g.snakeRects(wood),moving);
   g.reducedMotion=true;wood.snake.retreat=true;assert.deepEqual(g.snakeRects(wood),[]);

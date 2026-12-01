@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parrotAction,hawkAction,hawkStrikeFrame,ACTION_TIMINGS} from '../Chaua-Educa-main/js/action-states.mjs';
+import {parrotAction,hawkAction,hawkStrikeFrame,hawkWindupPitch,ACTION_TIMINGS} from '../Chaua-Educa-main/js/action-states.mjs';
 import {ACTION_SHEET_DEFS,drawActionSheet} from '../Chaua-Educa-main/js/action-sheets.mjs';
 import {snakeA2Pose} from '../Chaua-Educa-main/js/snake-a2.mjs';
 test('all parrot and hawk atlas definitions match authored bundle dimensions',()=>{
  assert.equal(Object.keys(ACTION_SHEET_DEFS).length,6);
- assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,1,6,8,4,6]);
+ assert.deepEqual(Object.values(ACTION_SHEET_DEFS).map(v=>v.columns*v.rows),[8,2,6,8,4,6]);
  assert.ok(Object.values(ACTION_SHEET_DEFS).every(v=>v.path.startsWith('../public/')&&v.cell>=256));
 });
 test('parrot flight, shield contact and fatal impact never mix their states',()=>{
@@ -62,15 +62,27 @@ test('hawk pose weights are continuous across every wing frame boundary',()=>{
 
 test('hawk winds up early, shows its talons and recovers after passing the player',()=>{
  const hawk={x:500,y:320,phase:'crossing',warning:0};
- assert.equal(hawkStrikeFrame(hawk,220,320),0);
- assert.equal(hawkStrikeFrame({...hawk,x:355},220,320),1);
- assert.equal(hawkStrikeFrame({...hawk,x:245},220,320),2);
- assert.equal(hawkStrikeFrame({...hawk,x:200},220,320),3);
- assert.equal(hawkStrikeFrame({...hawk,x:521},220,320),null);
- assert.equal(hawkStrikeFrame({...hawk,x:130,phase:'leaving',harmless:true},220,320),3);
- assert.equal(hawkStrikeFrame({...hawk,x:99,phase:'leaving',harmless:true},220,320),null);
- assert.equal(hawkStrikeFrame(hawk,220,160),null);
- assert.equal(hawkStrikeFrame({...hawk,warning:1},220,320),null);
- assert.equal(hawkStrikeFrame(hawk,220,160,true),2);
- assert.equal(hawkStrikeFrame({...hawk,retreat:true},220,320,true),null);
+ assert.equal(hawkStrikeFrame(hawk,220),0);
+ assert.equal(hawkStrikeFrame({...hawk,x:355},220),1);
+ assert.equal(hawkStrikeFrame({...hawk,x:245},220),2);
+ assert.equal(hawkStrikeFrame({...hawk,x:200},220),3);
+ assert.equal(hawkStrikeFrame({...hawk,x:521},220),null);
+ assert.equal(hawkStrikeFrame({...hawk,x:130,phase:'leaving',harmless:true},220),3);
+ assert.equal(hawkStrikeFrame({...hawk,x:99,phase:'leaving',harmless:true},220),null);
+ assert.equal(hawkStrikeFrame({...hawk,attackX:220,y:40},420),0);
+ assert.equal(hawkStrikeFrame({...hawk,warning:1},220),null);
+ assert.equal(hawkStrikeFrame(hawk,220,true),2);
+ assert.equal(hawkStrikeFrame({...hawk,retreat:true},220,true),null);
+});
+
+test('the parrot finishes a wingbeat on its glide frame and uses two registered bite poses',()=>{
+ assert.equal(parrotAction({wing:.01}).frame,parrotAction({wing:0}).frame);
+ assert.equal(parrotAction({reaction:.25}).frame,0);
+ assert.equal(parrotAction({reaction:.14}).frame,1);
+ assert.equal(parrotAction({reaction:.08}).sheet,'parrot-flight');
+});
+test('the hawk rolls into its windup without a pitch jump at its pose boundaries',()=>{
+ const pitch=x=>hawkWindupPitch({x,attackX:220},220);
+ assert.ok(Math.abs(pitch(520))<1e-8&&Math.abs(pitch(410))<1e-8);
+ assert.ok(pitch(465)<-.17);
 });

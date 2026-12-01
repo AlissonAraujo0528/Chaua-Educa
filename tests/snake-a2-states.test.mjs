@@ -28,7 +28,8 @@ test('shield daze alone uses reaction art and reduced motion is static',()=>{
  assert.equal(snakeA2Pose({retreat:true,dazed:true,retreatTime:.84}).frame,7);
  assert.equal(snakeA2Pose({retreat:true,dazed:true,retreatTime:.3},true).frame,3);
  assert.deepEqual(snakeA2Pose({retreat:true,dazed:false}),{key:'idle',frame:7,state:'retreat'});
- assert.equal(snakeA2Pose({phase:'striking'},true).key,'idle');
+ const attack={phase:'striking',phaseAge:.12,attackType:'alto'};
+ assert.deepEqual(snakeA2Pose(attack,true),snakeA2Pose(attack,false));
 });
 test('official A2 physics is independent of browser graphics and rendering fails explicitly',async()=>{
  const {snakeA2HitsPlayer,snakeA2CollisionRects}=await import('../Chaua-Educa-main/js/snake-a2.mjs');

@@ -2,6 +2,8 @@
 // Each state is derived from the simulation clock; no per-frame mutable timers.
 const clamp = value => Math.max(0,Math.min(1,Number.isFinite(value)?value:0));
 const frame = (count, progress) => Math.min(count-1,Math.floor(clamp(progress)*count));
+const GLIDE_FRAME=7;
+export const HAWK_ATTACK_DISTANCE=Object.freeze({prepare:300,spread:190,contact:95,recover:120});
 // Recovery frames must never reuse the spiral-eyed, fatal knockout artwork.
 export const SHIELD_REBOUND_FRAMES=Object.freeze([0,1,4,5]);
 // The actual impact motion finishes quickly, then the authored final dazed
@@ -12,7 +14,12 @@ export const ACTION_TIMINGS = Object.freeze({
  shieldRebound:.30,
  hawkStun:1.05,
  hawkRetreat:2,
- snakeDaze:.85
+ snakeDaze:.85,
+ biteOpen:.09,
+ biteClose:.07,
+ fruitReaction:.26,
+ featherFade:.48,
+ pepperFade:.36
 });
 export function parrotAction(p = {}) {
  if(p.perched||p.landing!==null&&p.landing!==undefined||p.surprise)return null;
@@ -26,22 +33,31 @@ export function parrotAction(p = {}) {
  }
  if(Number.isFinite(p.shieldHitAge)&&p.shieldHitAge>=0&&p.shieldHitAge<ACTION_TIMINGS.shieldRebound)
    return {state:'shield-rebound',sheet:'parrot-impact',frame:SHIELD_REBOUND_FRAMES[frame(SHIELD_REBOUND_FRAMES.length,p.shieldHitAge/ACTION_TIMINGS.shieldRebound)]};
- if(p.reaction>.145)return {state:'bite',sheet:'parrot-bite',frame:0};
+ const biteAge=ACTION_TIMINGS.fruitReaction-(p.reaction||0);
+ if(biteAge<ACTION_TIMINGS.biteOpen+ACTION_TIMINGS.biteClose)
+   return {state:'bite',sheet:'parrot-bite',frame:biteAge<ACTION_TIMINGS.biteOpen?0:1};
  const t=Number.isFinite(p.time)?p.time:0;
  const wing=Number.isFinite(p.wing)?p.wing:0;
  return {state:wing>0?'flapping':'gliding',sheet:'parrot-flight',
-   frame:wing>0?frame(8,1-wing):3,progress:wing>0?1-wing:t};
+   frame:wing>0?frame(8,1-wing):GLIDE_FRAME,progress:wing>0?1-wing:t};
 }
 // Select the authored attack frames without changing the hawk collision shape.
-export function hawkStrikeFrame(hawk,playerX,playerY,hit=false){
+export function hawkStrikeFrame(hawk,playerX,hit=false){
  if(hawk.retreat||hawk.warning>0)return null;
  if(hit)return hawk.harmless?null:2;
- const approach=hawk.x-playerX;
- if(hawk.phase==='leaving')return approach>=-120?3:null;
- if(hawk.harmless||hawk.phase!=='crossing'||approach>300||Math.abs(hawk.y-playerY)>145)return null;
+ const approach=hawk.x-(hawk.attackX??playerX);
+ const timing=HAWK_ATTACK_DISTANCE;
+ if(hawk.phase==='leaving')return approach>=-timing.recover?3:null;
+ if(hawk.harmless||hawk.phase!=='crossing'||approach>timing.prepare)return null;
  if(approach<0)return 3;
- if(approach<=95)return 2;
- return approach<=190?1:0;
+ if(approach<=timing.contact)return 2;
+ return approach<=timing.spread?1:0;
+}
+export function hawkWindupPitch(hawk, playerX){
+ const distance=hawk.x-(hawk.attackX??playerX);
+ const {prepare,spread}=HAWK_ATTACK_DISTANCE;
+ const progress=clamp((prepare-distance)/(prepare-spread));
+ return -.18*Math.sin(Math.PI*progress)**2;
 }
 export function hawkAction(e={},time=0,reduced=false) {
  if(reduced||e.warning>0)return null;

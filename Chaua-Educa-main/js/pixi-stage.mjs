@@ -17,7 +17,7 @@ import {RUNTIME_ART} from './runtime-art-data.mjs';
 import {TREE_WIDTH} from './forest-geometry.mjs';
 import {FOODS} from './foods.mjs';
 import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
-import {parrotAction, hawkStrikeFrame, ACTION_TIMINGS} from './action-states.mjs';
+import {parrotAction, hawkStrikeFrame, hawkWindupPitch, ACTION_TIMINGS} from './action-states.mjs';
 import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
 import {birdAnimation, hawkAnimation, refugeLandingPose} from './animation.mjs';
 import {ARRIVAL_SECONDS} from './journey.mjs';
@@ -47,6 +47,7 @@ const REFUGE_TRUNK_SPLIT = .74;
 // Positions are measured at the top edge of the two empty branch tips.
 const FLOCK_PERCHES = Object.freeze([[.137,.342,1],[.885,.330,-1]]);
 const FLOCK_WING_FRAMES = Object.freeze([12,11,10,11,12]);
+const FLOCK_FOOT_ANCHORS = Object.freeze({10:[214,305],11:[181,287],12:[197,291]});
 
 const TAU = Math.PI * 2;
 const ROUTE_LINE_DASH = Object.freeze([4, 8]);
@@ -1255,7 +1256,7 @@ export class PixiStage {
  drawBirdLayer(props, pair, holder, blinkHolder, blinkEye, blinkMask, fxGfx, sparkle1, sparkle2, notePair, winterDisplayStage, forHome = false) {
   const {
    x, y, scale = 1, angle = 0, time = 0, reduced = false, reaction = 0,
-   defeated = false, impactProgress = 0, turbo = false, stamina = 1,
+   defeated = false, impactProgress = 0, turbo = false, pepperFade = 0, stamina = 1,
    perched = false, surprise = false, won = false, landing = null,
    snow = 0, rain = 0, low = false
   } = props;
@@ -1291,13 +1292,15 @@ export class PixiStage {
   const action = parrotAction(props);
   if(holder===this.birdHolder){
    const trail=this.pepperTrail;
-   trail.visible=turbo&&!reduced&&(action?.sheet==='parrot-flight'||action?.sheet==='parrot-bite');
+   const trailFade=turbo?1:pepperFade/ACTION_TIMINGS.pepperFade;
+   trail.visible=trailFade>0&&!reduced&&(action?.sheet==='parrot-flight'||action?.sheet==='parrot-bite');
    if(trail.visible){
     // The authored flight frames face right; their tail tip is around
     // (38, 150) in the 256px cell. Everything behind it stays in bird space.
     trail.texture=this.textures.pepperTrailTexture();
     trail.position.set(-54*scale,13*scale);
-    trail.setSize((46+Math.sin(time*21)*6)*scale,13*scale);
+    trail.setSize((46+Math.sin(time*21)*6)*scale*trailFade,13*scale);
+    trail.alpha=trailFade;
    }
   }
   let drewAction = false;
@@ -1355,7 +1358,7 @@ export class PixiStage {
     if (!reduced) this.drawOrbitingStars(fxGfx, ex, ey - size * .35, size, time);
    }
   } else if (reaction > 0 && !reduced) {
-   const progress = Math.max(0, Math.min(1, 1 - reaction / 0.26));
+   const progress = Math.max(0, Math.min(1, 1 - reaction / ACTION_TIMINGS.fruitReaction));
    const floatY = -progress * 34;
    const wobble = Math.sin(progress * 15) * 6;
    const nbx = size * .44, nby = -size * .08;
@@ -1399,7 +1402,7 @@ export class PixiStage {
 
   if (props.weather) {
    const weatherPose = action
-    ? { sheet: action.sheet === 'parrot-bite' ? 'parrot-flight' : action.sheet, frame: action.sheet === 'parrot-bite' ? 3 : action.frame, rect: [-77 * scale, -77 * scale, 154 * scale, 154 * scale] }
+    ? { sheet: action.sheet === 'parrot-bite' ? 'parrot-flight' : action.sheet, frame: action.sheet === 'parrot-bite' ? 7 : action.frame, rect: [-77 * scale, -77 * scale, 154 * scale, 154 * scale] }
     : { sheet: 'chaua', frame: perched ? 12 : clip.blend < .5 ? clip.frame : clip.next, rect: [-192 * factor, -192 * factor, 384 * factor, 384 * factor] };
    this.setActorTransform(bx, by, rot, 1, 1);
    this.actorWeatherSink.worldMode = false;
@@ -1665,10 +1668,15 @@ export class PixiStage {
     }
    }
   }
-  if (game.powerFade > 0) {
+  if (game.featherFade > 0 && !reduced) {
    hasTrails = true;
-   trailsGfx.circle(game.x, game.y, reduced ? 48 : 48 + (1 - game.powerFade / .5) * 22)
-    .stroke({ color: '#ebd586', width: 2, alpha: game.powerFade / .5 });
+   const alpha=game.featherFade/ACTION_TIMINGS.featherFade;
+   const spread=30+32*(1-alpha);
+   for(let i=0;i<6;i++){
+    const angle=i*TAU/6;
+    trailsGfx.circle(game.x+Math.cos(angle)*spread,game.y+Math.sin(angle)*spread,2+alpha)
+     .fill({color:'#ebd586',alpha:alpha*.8});
+   }
   }
 
   // Routes + Entities
@@ -1719,8 +1727,8 @@ export class PixiStage {
     if (e.warning <= 0 && drawSprite) {
      const hit=game.state==='impact'&&game.endCause==='hawk'&&game.hit?.id===e.id;
      const strike=hit?(game.hit.age<.22?2:3):
-      game.state==='playing'?hawkStrikeFrame(e,game.x,game.y):null;
-     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike);
+      game.state==='playing'?hawkStrikeFrame(e,game.x):null;
+     this.drawHawk(this.hawkPool.acquire()._slot, e, reduced ? 0 : sceneTime, reduced, snow, rain, low, winter, animalWeather,strike,game.x);
     }
    } else if (!e.collected && drawSprite) {
     this.drawPickup(e, game.elapsed, reduced, low, snow, wet);
@@ -1795,7 +1803,7 @@ export class PixiStage {
    landing: landing && landing.progress < 1 ? landing.progress : null,
    reaction: landing ? 0 : game.collectPulse, flapImpulse: game.flapImpulse || 0, vy: game.vy || 0, reduced,
    shieldHitAge: game.hit && game.invincible > 0 ? game.hit.age : null,
-   defeated: isDefeated, impactProgress: impactProg, turbo: (game.pepper || 0) > 0,
+   defeated: isDefeated, impactProgress: impactProg, turbo: (game.pepper || 0) > 0, pepperFade: game.pepperFade,
    stamina: game.stamina !== undefined ? game.stamina : 1, won: game.state === 'ended' && game.won,
    snow, rain, low, weather: animalWeather
   }, this.birdPair, this.birdHolder, this.birdBlinkHolder, this.birdBlinkEye, this.birdBlinkMask,
@@ -1812,12 +1820,12 @@ export class PixiStage {
    const splTex = this.textures.splinterTexture();
    for (let i = 0; i < limit; i++) {
     const p = game.particles[i];
+    if(p.delay>0)continue;
     const alpha = Math.max(0, p.life / (p.maxLife ?? .7));
     if(p.shieldShard){
      this.gameplayChipLayer.emit(chipTex,p.x,p.y,p.size/16,.55,p.rotation+Math.PI/2,alpha,0xc3ed97,.5,.5);
     } else if(p.waterImpact){
-     const frame=Math.min(11,5+Math.floor((1-alpha)*7));
-     drawWater(this.actorWeatherSink,frame,p.x,p.y,p.size,alpha);
+     drawWater(this.actorWeatherSink,5,p.x,p.y,p.size,alpha);
     } else if (p.feather) {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.featherTexture(p.color);
@@ -2022,19 +2030,21 @@ export class PixiStage {
   for (let i=0;i<this.refugeFlock.length;i++){
    const [u,v,direction] = FLOCK_PERCHES[i];
    const bird = this.refugeFlock[i];
-   const frame = SPRITES.chaua.frames[i===0?12:waveFrame];
+   const frameIndex=i===0?12:waveFrame;
+   const frame = SPRITES.chaua.frames[frameIndex];
+   const [footX,footY]=FLOCK_FOOT_ANCHORS[frameIndex];
    const [sx,sy,sw,sh] = frame.rect;
    bird.texture = this.textures.frame(atlas,sx,sy,sw,sh);
-   bird.anchor.set(.53,(frame.content[1]+frame.content[3]-4)/sh);
+   bird.anchor.set(footX/sw,footY/sh);
    bird.position.set(x+width*u,y+art.height*scale*v);
-   bird.setSize(width*.185,width*.185);
+   bird.setSize(width*.24,width*.24);
    bird.scale.x = Math.abs(bird.scale.x)*direction;
    bird.rotation = i===0 ? .22*Math.sin(Math.PI*nod)**2 : 0;
    bird.visible = true;
   }
  }
 
- drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null) {
+ drawHawk(slot, e, time, reduced, snow, rain, low, cold, animalWeather, strike = null, playerX = 220) {
   if (!images.has('hawk-atlas')) { slot.holder.visible = false; return; }
   const angle = hawkAngle(e);
   const clip = hawkAnimation(e,time,reduced);
@@ -2042,7 +2052,7 @@ export class PixiStage {
   const pres = hawkPresentation(e, time, reduced, this.hawkPresScratch);
   const action = strike===null?pres.action:{sheet:'hawk-strike',frame:strike};
   slot.holder.position.set(e.x, e.y + pres.offsetY);
-  slot.holder.rotation = cAngle + pres.angle - (strike === 0 && !reduced ? .18 : 0);
+  slot.holder.rotation = cAngle + pres.angle + (strike === 0 && !reduced ? hawkWindupPitch(e,playerX) : 0);
   slot.orbitStars.visible = false;
 
   if (action) {

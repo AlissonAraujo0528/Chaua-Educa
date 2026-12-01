@@ -85,23 +85,23 @@ const components=function(rgba,width,height,selected){
     stage.drawSnake(stage.snakePool.acquire(),wood,true,0,1,false,0,stage.animalWeather);
     stage.finishFrame();
     const sp=stage.snakePool.items[0];
-    const pose=snakeA2Pose(wood.snake,true),hitboxes=snakeA2CollisionRects(wood,true);
+    const pose=snakeA2Pose(wood.snake,true),normalPose=snakeA2Pose(wood.snake),hitboxes=snakeA2CollisionRects(wood,true);
     output.push({
      branch,phase,
      count:stage.snakePool.count,
      src:sp?.texture?.source?.resource?.src||'',
      frameW:sp?.texture?.frame?.width||0,
-     pose,hitboxes:hitboxes.length
+     pose,normalPose,hitboxes:hitboxes.length
     });
    }
    return output;
   });
   for(const r of snakeChecks){
    assert.equal(r.count,1,'A2 snake must be drawn as one sprite without a second head');
-   assert.match(r.src,/\/public\/snake\/base\/idle\.webp$/);
+   assert.ok(r.src.endsWith(r.pose.key==='idle'?'/public/snake/base/idle.webp':'/public/snake/attack/attack.webp'));
    assert.equal(r.frameW,384);
    assert.ok(r.hitboxes>10,'A2 collision mask missing');
-   assert.equal(r.pose.frame,0,'Reduced motion must use a stable official pose');
+   assert.deepEqual(r.pose,r.normalPose,'Reduced motion retains the same collision pose');
   }
   console.log('PASS reduced-motion A2 snake draws one official WebGL sprite and keeps its pixel mask');
   const beaks=[];

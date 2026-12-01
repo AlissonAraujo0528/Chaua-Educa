@@ -42,22 +42,31 @@ const fs=require('node:fs'),path=require('node:path');
    stage.finishFrame();
    const impactPass=extractRGBA(1100,720);
    for(let i=3;i<impactPass.length;i+=4)if(impactPass[i]>25)painted++;
-   const opaqueWidth=(image,sx)=>{
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+   const opaqueHorizontalBounds=(image,cell,frame)=>{
+    const columns=image.width/cell;
+    const sx=frame%columns*cell,sy=Math.floor(frame/columns)*cell;
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=cell;
     const ctx=canvas.getContext('2d');
-    ctx.drawImage(image,sx,0,256,256,0,0,256,256);
-    const {data}=ctx.getImageData(0,0,256,256);
-    let left=256,right=-1;
-    for(let y=0;y<256;y++)for(let x=0;x<256;x++)if(data[(y*256+x)*4+3]>128){
+    ctx.drawImage(image,sx,sy,cell,cell,0,0,cell,cell);
+    const {data}=ctx.getImageData(0,0,cell,cell);
+    let left=cell,right=-1;
+    for(let y=0;y<cell;y++)for(let x=0;x<cell;x++)if(data[(y*cell+x)*4+3]>128){
      left=Math.min(left,x);right=Math.max(right,x);
     }
-    return right-left+1;
+    return {left,width:right-left+1};
    };
    const {actionSheets}=await import('/js/action-sheets.mjs');
-   const biteWidth=opaqueWidth(actionSheets.get('parrot-bite'),0);
-   const glideWidth=opaqueWidth(actionSheets.get('parrot-flight'),3*256);
-   if(Math.abs(biteWidth-glideWidth)>4)throw Error(`Bite scale jumps: ${biteWidth} vs. ${glideWidth} pixels`);
-   return {ready,a2:a2.isSnakeA2Ready(),obsolete,keys:keys.length,painted};
+   const biteBounds=[0,1].map(i=>opaqueHorizontalBounds(actionSheets.get('parrot-bite'),256,i));
+   const glideWidth=opaqueHorizontalBounds(actionSheets.get('parrot-flight'),256,3).width;
+   if(biteBounds.some(b=>Math.abs(b.width-glideWidth)>4)||Math.abs(biteBounds[0].left-biteBounds[1].left)>2)
+    throw Error(`Bite scale or anchor jumps: ${JSON.stringify(biteBounds)} vs. ${glideWidth} pixels`);
+   const hawkFlight=opaqueHorizontalBounds(actionSheets.get('hawk-flight'),320,0);
+   const hawkStrike=Array.from({length:4},(_,i)=>opaqueHorizontalBounds(actionSheets.get('hawk-strike'),320,i));
+   if(hawkStrike.some(bounds=>Math.abs(bounds.width-hawkFlight.width)>hawkFlight.width*.12))
+    throw Error(`Hawk strike scale jumps: ${JSON.stringify({hawkFlight,hawkStrike})}`);
+   if(Math.abs(hawkStrike[0].left-hawkFlight.left)>6)
+    throw Error(`Hawk windup shifts the beak: ${JSON.stringify({hawkFlight,hawkStrike})}`);
+   return {ready,a2:a2.isSnakeA2Ready(),obsolete,keys:keys.length,painted,hawkFlight,hawkStrike};
   });
   assert.equal(result.ready,true,'Genuine bird/hawk sheets missing');
   assert.equal(result.a2,true,'Official A2 snake not ready');
