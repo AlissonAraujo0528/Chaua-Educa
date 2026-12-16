@@ -1,0 +1,26 @@
+{
+  "name": "Chauá Educa · Asas da floresta",
+  "short_name": "Chauá Educa",
+  "description": "Abra as asas pela Mata Atlântica. Uma aventura para voar, aprender e cuidar do papagaio-chauá.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#163c2c",
+  "background_color": "#173e2f",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

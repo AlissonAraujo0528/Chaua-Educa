@@ -12,7 +12,7 @@ export function precomposedSnowStage(snow){
  return Math.floor(amount*(PRECOMPOSED_SNOW_STAGES-1)+1e-8);
 }
 export function winterCapFrame(kind,stage,variant){
- return WINTER_CAP_ART.frames[kind][stage]?.[variant];
+ return WINTER_CAP_ART.frames?.[kind]?.[stage]?.[variant];
 }
 export function winterStageFrame(kind,stage,variant){
  return WINTER_CAP_ART.stageFrames?.[kind]?.[stage]?.[variant];

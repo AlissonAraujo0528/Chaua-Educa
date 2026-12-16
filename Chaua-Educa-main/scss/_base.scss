@@ -1,0 +1,255 @@
+@font-face {
+  font-family: "Baloo 2 Fallback";
+  src: local("Arial Rounded MT Bold"), local("Segoe UI"), local("Arial");
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+  size-adjust: 102%;
+}
+@font-face {
+  font-family: "Nunito Fallback";
+  src: local("Segoe UI"), local("Arial");
+  ascent-override: 101%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+  size-adjust: 100%;
+}
+@font-face {
+  font-family: "Baloo 2";
+  src: url("../Fonts/Baloo2/Baloo2.woff2?v=a11bcd0a5d63") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Nunito;
+  src: url("../Fonts/Nunito/Nunito.woff2?v=fd0bff4bcc6e") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+:root {
+  --ink:#183f2c;
+  --muted:#64715f;
+  --cream:#fffbed;
+  --green:#326b3c;
+  --lime:#d6e897;
+  --gold:#f1be58;
+  --border:#dce1c9;
+  --shadow:0 18px 60px #14352324;
+  color-scheme: light;
+  font-family: Nunito, "Nunito Fallback", sans-serif;
+  color: var(--ink);
+  background: #173e2f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+button, input {
+  font: inherit;
+}
+
+button, a, input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+button {
+  color: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid #d46d0c;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 2px #fffbed;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+a {
+  color: inherit;
+}
+
+svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.icon-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.app {
+  position: relative;
+  height: 100svh;
+  min-height: 100svh;
+  max-height: 100svh;
+  isolation: isolate;
+  overflow: hidden;
+  background: #d6e6b0 linear-gradient(160deg, #f0f1da, #b5ce92 48%, #315e40);
+}
+.app:not(.scene-visible) {
+  background: linear-gradient(180deg, #f0f1dae8 0%, #f0f1da22 62%, transparent),
+    url("../assets/v3/forest.webp?v=008a908e96d7") center center / cover no-repeat,
+    linear-gradient(160deg, #f0f1da, #b5ce92 48%, #315e40);
+}
+
+.stage-main {
+  display: contents;
+}
+
+#forest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  visibility: hidden;
+}
+.app.scene-visible #forest { visibility: visible; }
+
+h1, h2, h3, button, b, .brand {
+  font-family: "Baloo 2", "Baloo 2 Fallback", sans-serif;
+}
+
+h1, h2, h3, p {
+  margin: 0;
+}
+
+button {
+  border: 0;
+  background: none;
+}
+
+h2 {
+  font-size: 39px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -1px;
+}
+
+.topbar {
+  height: 110px;
+  padding: 0 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  z-index: 2;
+}
+
+.brand {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 35px;
+  font-weight: 700;
+  line-height: 0.85;
+  letter-spacing: -1px;
+}
+
+.brand-small {
+  display: block;
+  font: 800 10px Nunito, sans-serif;
+  letter-spacing: 5px;
+  margin-top: 9px;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50% 50% 48% 16%;
+  background: var(--ink);
+  color: #e4eba3;
+  transform: rotate(-8deg);
+}
+
+.brand-mark svg {
+  width: 32px;
+  height: 32px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.forest-tag {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 40, 26, 0.68);
+  border: 1px solid rgba(255, 251, 231, 0.24);
+  color: #f6f4df;
+  box-shadow: 0 3px 10px rgba(10, 24, 16, 0.18);
+}
+
+.forest-tag i, .eyebrow > span {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: #9ad162;
+}
+
+.icon-btn {
+  border: 1px solid rgba(49, 82, 55, 0.2078431373);
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 251, 234, 0.4392156863);
+  position: relative;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.icon-btn:hover {
+  background: #fffbed;
+  transform: translateY(-2px);
+}
+
+.sound-slash {
+  position: absolute;
+  font: 26px Nunito;
+  transform: rotate(15deg);
+  color: #b2533b;
+}
+

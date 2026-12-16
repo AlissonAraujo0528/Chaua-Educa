@@ -2,6 +2,7 @@ import {lightningStrikeAt} from './lightning.mjs';
 
 const AUDIO_NOTES = Object.freeze({
     countdown: [440], 'snake-warning': [330, 220], 'hawk-warning': [740, 494], fruit: [660, 880],
+    'route-complete': [587, 784, 988], stage: [440, 554, 659], refuge: [523, 659, 784, 1046], 'shield-kept': [392, 523],
     shield: [330, 494, 660], 'shield-break': [220, 147], feather: [523, 659, 784, 1046],
     'feather-end': [660, 440], pepper: [440, 554, 659, 880, 1108], 'pepper-end': [880, 659, 440],
     'flock-greeting': [], 'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
@@ -15,11 +16,12 @@ const THUNDER_CLIPS = Object.freeze([
 ]);
 
 const THUNDER_MIX_BOOST = 1.58;
-const SHORT_VOLUME_TYPES = new Set(['countdown','snake-warning','hawk-warning','feather-end','pepper-end']);
+const SHORT_VOLUME_TYPES = new Set(['countdown','feather-end','pepper-end','shield-kept']);
+const WARNING_VOLUME_TYPES = new Set(['snake-warning','hawk-warning']);
 
 // Local wind ambience plus two CC0 real thunder recordings. No synthesized thunder crackle.
 export class ForestAudio {
-    constructor(contextFactory=()=>new (window.AudioContext||window.webkitAudioContext)(), fetchThunder=url=>fetch(url)) {
+    constructor(contextFactory=()=>new (window.AudioContext||/** @type {any} */ (window).webkitAudioContext)(), fetchThunder=url=>fetch(url)) {
         this.contextFactory=contextFactory;this.enabled=false;this.context=null;
         this.liveTones=new Set();this.volume=.7;this.voices=0;this.nextFilter=0;this.visible=true;this.active=false;this.lastFlap=-Infinity;
         this.lastThunderStrike=-1;
@@ -35,8 +37,12 @@ export class ForestAudio {
     }
     setEnabled(enabled) {
         this.enabled=enabled;
-        if(!enabled)this.stopThunder();
+        if(!enabled){this.stopThunder();this.stopTones();}
         try {if(!enabled && this.master)this.master.gain.setTargetAtTime(0,this.context.currentTime,.025);} catch {}
+    }
+    stopTones() {
+        for(const oscillator of [...this.liveTones]){try{oscillator.stop();}catch{}}
+        this.liveTones.clear();
     }
     ensure() {
         if(!this.enabled||!this.visible)return false;
@@ -97,8 +103,8 @@ export class ForestAudio {
                 return;
             }
             const seq = notes[type];
-            const vol = SHORT_VOLUME_TYPES.has(type) ? .08 : .18;
-            const wave = type === 'shield-break' ? 'triangle' : 'sine';
+            const vol = WARNING_VOLUME_TYPES.has(type) ? .24 : SHORT_VOLUME_TYPES.has(type) ? .09 : .18;
+            const wave = type === 'shield-break' || WARNING_VOLUME_TYPES.has(type) ? 'triangle' : 'sine';
             for (let i = 0; i < seq.length; i++) {
                 this.tone(seq[i], now + i * .075, .18, vol, wave);
             }
@@ -111,7 +117,7 @@ export class ForestAudio {
         if(!this.context||this.thunderBuffer||this.thunderLoadFailed)return this.thunderLoading;
         if(this.thunderLoading)return this.thunderLoading;
         const context=this.context;
-        const source=new URL('../sounds/thunder-real.mp3?v=1.0.11-real-thunder',import.meta.url);
+        const source=new URL('../sounds/thunder-real.mp3?v=85bcdea5970e',import.meta.url);
         this.thunderLoading=Promise.resolve()
             .then(()=>this.fetchThunder(source.href))
             .then(response=>{
@@ -191,7 +197,7 @@ export class ForestAudio {
             this.visible=visible;
             if(!visible){
                 this.stopThunder();
-                for(const oscillator of this.liveTones){try{oscillator.stop();}catch{}}
+                this.stopTones();
             }
             this.master.gain.setTargetAtTime(this.enabled&&visible?this.volume:0,this.context.currentTime,.025);
             // Muting a gain node does NOT stop Biquad processing. Suspend the

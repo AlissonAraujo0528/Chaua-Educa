@@ -1,0 +1,307 @@
+/* Flight interface stays separate from the readable, stationary dialogs. */
+.app.in-flight {
+  height: 100svh;
+  min-height: 0;
+}
+
+.in-flight .topbar, .in-flight .home-footer {
+  display: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  contain: layout style;
+}
+
+.hud button {
+  pointer-events: auto;
+}
+
+.score-pill {
+  position: absolute;
+  left: 28px;
+  top: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 251, 237, 0.9215686275);
+  border: 1px solid #fffbe8;
+  border-radius: 15px;
+  padding: 8px 20px;
+  box-shadow: var(--shadow);
+  contain: layout style;
+}
+
+.score-pill > span:first-child {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.score-pill strong {
+  font: 700 34px "Baloo 2";
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  will-change: transform;
+}
+
+.score-pill #score-bonus {
+  font-weight: 900;
+  color: #986421;
+  font-size: 14px;
+  margin-left: 2px;
+}
+
+.score-pill #score-bonus:empty {
+  display: none;
+}
+
+.flight-progress {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  width: 204px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(15, 36, 23, 0.74);
+  border: 1px solid rgba(255, 251, 231, 0.26);
+  box-shadow: 0 4px 14px rgba(10, 24, 16, 0.24);
+  color: #fffbe9;
+  text-align: center;
+  contain: layout style;
+}
+
+.flight-progress > span {
+  font: 650 16px "Baloo 2";
+  color: #fffbe9;
+}
+
+.flight-progress small {
+  font-size: 10px;
+  color: #dce8cb;
+}
+
+.progress-track {
+  height: 5px;
+  border-radius: 8px;
+  background: rgba(255, 251, 231, 0.22);
+  margin: 5px 0;
+  overflow: hidden;
+}
+
+.progress-track i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #b7df6f;
+  border-radius: 8px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.3s;
+  will-change: transform;
+}
+
+.hud #pause-button {
+  position: absolute;
+  right: 28px;
+  top: 27px;
+  background: rgba(255, 251, 237, 0.8549019608);
+}
+
+.power-bar {
+  position: absolute;
+  top: 100px;
+  left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  contain: layout style;
+}
+
+.power-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #d9e7bc;
+  background: rgba(255, 251, 237, 0.7882352941);
+  color: #647454;
+  border-radius: 20px;
+  padding: 6px 11px;
+  font-size: 10px;
+  font-weight: 900;
+  max-width: 180px;
+  opacity: 0.65;
+}
+
+.power-chip svg {
+  width: 17px;
+  height: 17px;
+}
+
+.power-chip.active {
+  opacity: 1;
+  color: #305c32;
+  box-shadow: 0 2px 10px rgba(110, 152, 69, 0.1803921569);
+  border-color: #7caa58;
+}
+
+.power-chip.golden {
+  background: #fff0b5;
+  color: #785216;
+  border-color: #dbb049;
+}
+
+.power-chip.spicy {
+  background: #ffe3db;
+  color: #9c2317;
+  border-color: #f06148;
+  box-shadow: 0 2px 12px rgba(230, 48, 25, 0.25);
+  progress {
+    accent-color: #d6331a;
+  }
+}
+
+.power-chip progress {
+  width: 36px;
+  height: 5px;
+  accent-color: #b58020;
+}
+
+.flight-help {
+  position: absolute;
+  bottom: 24px;
+  left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 13px;
+  background: rgba(15, 36, 23, 0.72);
+  border: 1px solid rgba(255, 251, 231, 0.24);
+  box-shadow: 0 4px 12px rgba(10, 24, 16, 0.22);
+  font-size: 11px;
+  color: #fffbe7;
+}
+
+.flight-help i {
+  margin: 0 7px;
+  font-style: normal;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  background: rgba(255, 251, 234, 0.1882352941);
+  border: 1px solid rgba(249, 242, 215, 0.3333333333);
+  border-radius: 5px;
+  min-width: 24px;
+  padding: 2px 5px;
+  font: 700 10px Nunito;
+}
+
+.energy {
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.energy.low {
+  color: #ffd37a;
+}
+
+.energy meter {
+  width: 64px;
+  height: 9px;
+  accent-color: #cbdc7e;
+}
+
+.energy.low meter {
+  accent-color: #f4a454;
+}
+
+.flap-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: absolute;
+  right: 28px;
+  bottom: 27px;
+  padding: 14px 22px;
+  border-radius: 50px;
+  background: rgba(255, 243, 197, 0.9098039216);
+  border: 1px solid #fff6d3;
+  box-shadow: 0 5px 0 #7d9256, 0 12px 22px rgba(23, 59, 41, 0.2);
+  font-size: 20px;
+  user-select: none;
+  touch-action: none;
+}
+
+.flap-button:active, .flap-button.is-held {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #7d9256;
+}
+
+.toast {
+  position: absolute;
+  top: 110px;
+  left: 50%;
+  transform: translateX(-50%) translateY(6px);
+  padding: 9px 17px;
+  border-radius: 30px;
+  background: rgba(255, 251, 237, 0.9294117647);
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  max-width: 70%;
+  text-align: center;
+}
+
+.toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: radial-gradient(circle at center, rgba(14, 34, 22, 0.56) 0%, rgba(14, 34, 22, 0.28) 55%, rgba(14, 34, 22, 0.14) 100%);
+  pointer-events: none;
+  color: #fffbe9;
+  text-shadow: 0 2px 12px rgba(10, 24, 16, 0.72);
+}
+
+.countdown span, .countdown p {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(15, 36, 23, 0.66);
+  border: 1px solid rgba(255, 251, 231, 0.22);
+}
+
+.countdown span {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.countdown strong {
+  font: 800 120px "Baloo 2";
+  line-height: 1.3;
+}
+
+.countdown p {
+  font-size: 14px;
+  font-weight: 800;
+}
+

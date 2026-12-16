@@ -11,11 +11,18 @@ export const LESSONS = Object.freeze([
  {title:'6 · Observe o bote',instruction:'Use o espaço livre acima da cobra e atravesse a abertura.'},
 ]);
 export function createTutorial(y=320){return {step:0,originY:y,holdTime:0,done:false,trial:0,retries:0,wait:0,feedback:''};}
-export function tutorialInstruction(t){
+export function tutorialInstruction(t, opts = {}){
  if(t.done)return 'Pronto para a aventura!';
  if(t.wait>0)return t.feedback;
+ const touch=!!opts.touch;
+ const touchMap=touch?{
+  0:'Toque em Voar ou na tela para ganhar altura.',
+  1:'Segure Voar ou toque contínuo na tela por um instante.',
+  2:'Solte o toque e observe a descida.',
+ }:null;
+ const base=touchMap?.[t.step]||LESSONS[t.step]?.instruction||'';
  const pattern=t.step===4?HAWK_ATTACKS[HAWK_ATTACK_ORDER[t.trial||0]]:t.step===5?SNAKE_ATTACKS[SNAKE_ATTACK_ORDER[t.trial||0]]:null;
- return `${LESSONS[t.step]?.instruction||''}${pattern?` ${pattern.label} · ${(t.trial||0)+1}/3.`:''}`;
+ return `${base}${pattern?` ${pattern.label} · ${(t.trial||0)+1}/3.`:''}`;
 }
 function resetPractice(t,g,feedback=''){
  g.entities=[];g.y=320;g.vy=0;g.angle=0;g.cancelInput();
@@ -33,7 +40,7 @@ function advancePractice(t,g,dt){
    ...(t.step===5?{snake:{kind:'snake',attackType:SNAKE_ATTACK_ORDER[t.trial||0],gentle:true,phase:'watching',age:0}}:{})}];
  }
  const e=g.entities[0],body=playerShapes(g.x,g.y,g.angle,{time:g.sceneTime,wing:g.wing,flapImpulse:g.flapImpulse,reduced:g.reducedMotion});
- let hit=false,passed=false;
+ let hit,passed;
  if(e.kind==='hawk'){
   advanceHawk(e,dt,g.speed,g.x,g.y);
   hit=e.warning<=0&&!e.harmless&&shapesIntersect(body,hawkShapes(e,g.sceneTime,g.reducedMotion));passed=!!e.harmless;

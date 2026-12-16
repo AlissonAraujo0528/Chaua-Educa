@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {snakeA2Pose,snakeA2CollisionRects} from '../Chaua-Educa-main/js/snake-a2.mjs';
-import {advanceSnake,SNAKE_TIMING as T} from '../Chaua-Educa-main/js/animals.mjs';
+import {advanceSnake} from '../Chaua-Educa-main/js/animals.mjs';
 import {Game,FLIGHT} from '../Chaua-Educa-main/js/engine.mjs';
 import {planEncounter,seededRandom} from '../Chaua-Educa-main/js/encounters.mjs';
 import DB from '../Chaua-Educa-main/js/database.js';
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 
 test('A2 frame sequence remains within the official eight frames through the whole strike',()=>{
  const wood={x:400,bottom:440,snake:{age:0,phase:'watching'}};

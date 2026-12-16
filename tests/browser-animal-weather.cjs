@@ -16,7 +16,7 @@ const fs=require('node:fs/promises');
     import('/js/animal-contact-data.mjs'),import('/js/engine.mjs')]);
    const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1120;canvas.id='animal-contact-proof';
    canvas.style.cssText='position:absolute;left:0;top:0;z-index:99999;background:#405e58';document.body.replaceChildren(canvas);
-   const {renderer,stage}=await window.createTestWebglRenderer(canvas,{width:1600,height:1120,background:true});
+   const {renderer}=await window.createTestWebglRenderer(canvas,{width:1600,height:1120,background:true});
    const paths={
     'parrot-flight':['public/parrot/fly/flight.webp',256], 'hawk-flight':['public/hawk/fly/flight.webp',320],
     chaua:['assets/v6/chaua-atlas.webp',384],hawk:['assets/v6/hawk-atlas.webp',384],

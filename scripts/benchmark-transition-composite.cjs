@@ -5,13 +5,6 @@ const fs=require('node:fs');
 const {chromium}=require('playwright');
 const OUTPUT='test-results/transition-composite';
 fs.mkdirSync(OUTPUT,{recursive:true});
-const summarize=a=>{
- const x=[...a].sort((p,q)=>p-q),at=p=>x[Math.floor((x.length-1)*p)];
- return {frames:a.length,meanMs:a.reduce((s,v)=>s+v,0)/a.length,
-  medianMs:at(.5),p95Ms:at(.95),p99Ms:at(.99),maxMs:x[x.length-1],
-  framesAbove33Ms:a.filter(v=>v>33.33).length,
-  framesAbove50Ms:a.filter(v=>v>50).length};
-};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
@@ -50,7 +43,7 @@ const summarize=a=>{
      if(before&&candidate.fragmentedBackdrop?.surface!==before)publications++;
      return result;
     };
-    const qualityCases=[],channels={};
+    const qualityCases=[];
     const snapshots={};
     for(const quality of ['high','low']){
      for(const r of [old,candidate])r.setQuality(quality);

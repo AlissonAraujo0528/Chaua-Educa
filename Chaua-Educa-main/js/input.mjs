@@ -1,5 +1,6 @@
 // One owner for keyboard, pointer and accessible button activation.
 export class FlightInput {
+    /** @param {any} game @param {(held: boolean) => void} [onHeld] */
     constructor(game, onHeld = () => {}) {
         this.game = game;
         this.onHeld = onHeld;

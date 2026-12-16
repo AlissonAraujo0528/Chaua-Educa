@@ -24,6 +24,17 @@ export function discoveriesFor(event) {
  }
  return [];
 }
+const CARD_ICONS=Object.freeze({
+ alimentos:'#i-leaf',
+ arvores:'#i-tree',
+ fauna:'#i-wing',
+ conservacao:'#i-shield',
+ fantasia:'#i-spark'
+});
+function createSvgIcon(symbolId){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');
+ svg.setAttribute('aria-hidden','true');use.setAttribute('href',symbolId);svg.append(use);return svg;
+}
 export function journalIllustration(id){
  const fact=JOURNAL_FACTS[id],art=document.createElement('figure');art.className=`journal-visual visual-${id}`;
  if(fact.photo){
@@ -31,13 +42,16 @@ export function journalIllustration(id){
   image.loading='lazy';image.decoding='async';image.width=800;image.height=600;art.append(image);
   const credit=document.createElement('figcaption'),link=document.createElement('a');link.href=photo.page;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Duncan Rawlinson · CC BY 2.0 · Ave em cativeiro ↗';link.title=PHOTO_CREDIT;credit.append(link);art.append(credit);
  }else{
+  const badge=document.createElement('div');badge.className='journal-badge';badge.setAttribute('aria-hidden','true');
+  badge.append(createSvgIcon(CARD_ICONS[id]||'#i-leaf'));
   const kicker=document.createElement('span');kicker.textContent=fact.kicker;
   const value=document.createElement('strong');value.textContent=fact.value;
-  const detail=document.createElement('p');detail.textContent=fact.detail;art.append(kicker,value,detail);
+  const detail=document.createElement('p');detail.textContent=fact.detail;art.append(badge,kicker,value,detail);
  }
  return art;
 }
-export function renderCollection(container,unlocked,{foods=[],foodContainer,detailContainer}={}){
+/** @param {any} container @param {any} unlocked @param {{foods?: any[], foodContainer?: any, detailContainer?: any}} [options] */
+export function renderCollection(container,unlocked,{foods=[],foodContainer=null,detailContainer=null}={}){
  let previousFocus=null,previousScroll=0;const buttons=new Map();
  const openDetail=(entry,button)=>{
   if(!detailContainer)return;
@@ -63,16 +77,22 @@ export function renderCollection(container,unlocked,{foods=[],foodContainer,deta
   const category=document.createElement('span');category.className='journal-category';category.textContent=entry.category;
   const title=document.createElement('h3');title.textContent=entry.title;
   const text=document.createElement('p');text.textContent=discovered?entry.text.slice(0,135)+(entry.text.length>135?'…':''):entry.hint;
-  const button=document.createElement('button');button.type='button';button.className='journal-open';button.textContent=discovered?'Ler descoberta →':'Continue explorando';button.disabled=!discovered;
+  const button=document.createElement('button');button.type='button';button.className='journal-open';button.textContent=discovered?'Ler descoberta →':'Continue explorando';
+  if(!discovered){button.setAttribute('aria-disabled','true');button.title=entry.hint;}
   buttons.set(entry.id,button);
   if(discovered)button.addEventListener('click',()=>openDetail(entry,button));
   copy.append(category,title,text,button);card.append(art,copy);return card;
  }));
  if(foodContainer)foodContainer.replaceChildren(...FOODS.map(f=>{
   const card=document.createElement('article');card.className='journal-food';const found=foods.includes(f.id);card.classList.toggle('is-locked',!found);
+  const media=document.createElement('div');media.className='journal-food-media';
+  const thumb=document.createElement('span');thumb.className='journal-food-thumb';thumb.setAttribute('aria-hidden','true');
+  const col=(f.slot%2)*4,row=Math.floor(f.slot/2);
+  thumb.style.backgroundPosition=`${(col/7*100).toFixed(4)}% ${(row/5*100).toFixed(4)}%`;
   const number=document.createElement('span');number.className='journal-food-number';number.textContent=String(f.slot+1).padStart(2,'0');
+  media.append(thumb,number);
   const title=document.createElement('h3');title.textContent=f.name;const text=document.createElement('p');text.textContent=found?f.description:'Recolha este item durante o voo para registrar sua descoberta.';
-  const state=document.createElement('span');state.className='journal-category';state.textContent=found?'Registrado':'Ainda não coletado';const copy=document.createElement('div');const source=document.createElement('a');source.href=f.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Fonte sobre este alimento ↗';copy.append(state,title,text,source);card.append(number,copy);return card;
+  const state=document.createElement('span');state.className='journal-category';state.textContent=found?'Registrado':'Ainda não coletado';const copy=document.createElement('div');const source=document.createElement('a');source.href=f.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Fonte sobre este alimento ↗';copy.append(state,title,text,source);card.append(media,copy);return card;
  }));
  return {openEntry(id){const entry=ENTRIES.find(e=>e.id===id);if(!entry||!unlocked.includes(id)||!detailContainer)return false;openDetail(entry,buttons.get(id));return true;}};
 }

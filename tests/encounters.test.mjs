@@ -39,7 +39,6 @@ test('80 four-stage routes are navigable without shields, fruit or quiz pauses',
   for(let i=0;i<600/STEP;i++){
    // No pickups, shielding or quiz pauses may hide an unsafe corridor.
    g.entities=g.entities.filter(e=>e.kind==='wood'||e.kind==='hawk');
-   const wood=g.entities.find(e=>e.kind==='wood'&&e.x+100>g.x);
    const target=pilotTarget(g);
    if(g.y>target+20&&g.vy>0&&g.flapCooldown<=0){g.press();g.release();}
    g.tick(STEP);

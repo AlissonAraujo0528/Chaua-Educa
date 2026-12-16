@@ -21,7 +21,7 @@ function viewportInfo(renderer){
  const nav=typeof navigator==='undefined'?null:navigator;
  const scr=typeof screen==='undefined'?null:screen;
  return {
-  userAgent:nav?.userAgent||null,deviceMemoryGiB:nav?.deviceMemory??null,
+  userAgent:nav?.userAgent||null,deviceMemoryGiB:/** @type {any} */ (nav)?.deviceMemory??null,
   logicalCores:nav?.hardwareConcurrency??null,
   screen:scr?[scr.width,scr.height]:null,
   viewport:typeof innerWidth==='number'?[innerWidth,innerHeight]:null,
@@ -184,7 +184,7 @@ export class MatchPerformance {
   this.current=null;
   const report={
    schemaVersion:1,source:'Chaua Educa / desempenho automatico por partida',
-   provenance:{gameVersion:GAME_VERSION,build:typeof document==='undefined'?null:document.querySelector('meta[name="chaua-build"]')?.content||null,host:typeof location!=='undefined'?location.host:null,
+   provenance:{gameVersion:GAME_VERSION,build:typeof document==='undefined'?null:/** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="chaua-build"]'))?.content||null,host:typeof location!=='undefined'?location.host:null,
     path:typeof location!=='undefined'?location.pathname:null,...this.buildProvenance},
    id:c.id,startedAt:c.start,collectedAt:new Date().toISOString(),
    renderer:{backend:renderer.flightBackend??'pixi-webgl',error:renderer.flightBackendError??null,

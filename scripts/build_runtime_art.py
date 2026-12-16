@@ -17,7 +17,7 @@ metadata={}
 
 def save(im,name):
     path=OUT/name
-    im.save(path,'WEBP',lossless=True,method=6)
+    im.save(path,'WEBP',quality=88,alpha_quality=100,method=6,exact=False)
     return {'path':'../assets/runtime/'+name,'width':im.width,'height':im.height,
             'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
 

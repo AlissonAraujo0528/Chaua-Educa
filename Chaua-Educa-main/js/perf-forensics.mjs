@@ -19,7 +19,7 @@ export function aggregateOperations(items) {
 }
 export class ForensicRecorder {
  constructor(now=()=>performance.now()){
-  this.now=now;this.clear();
+  this.now=now;this.deep=false;this.game=null;this.clear();
  }
  clear(){
   this.startedAt=this.now();this.events=[];this.operations=[];this.frames=[];
@@ -32,7 +32,7 @@ export class ForensicRecorder {
  event(name,details={}){
   pushBounded(this.events,{atMs:round(this.now()),name,...details},MAX_EVENTS);
  }
- begin(name){return this.now();}
+ begin(_name){return this.now();}
  end(name,start,details={}){
   if(!Number.isFinite(start))return 0;
   const ms=Math.max(0,this.now()-start);
@@ -129,7 +129,7 @@ export class ForensicRecorder {
     this.observers.push(observer);
    }catch{/* Browser may advertise a type but reject registration. */}
   }
-  return this.observers.map(o=>'active');
+  return this.observers.map(_o=>'active');
  }
  stopBrowserObservers(){for(const o of this.observers){try{o.takeRecords?.().forEach(e=>{if(e.entryType==='long-animation-frame')this.longFrame(e);else if(e.entryType==='longtask')this.longTask(e);});}catch{}o.disconnect();}this.observers=[];}
  correlate(stutters){

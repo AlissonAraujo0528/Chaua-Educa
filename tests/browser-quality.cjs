@@ -65,7 +65,7 @@ const {chromium}=require('playwright');
   await mode('high');await mode('auto');
   await page.evaluate(async()=>{
    const {Renderer}=await import('/js/render.mjs'),draw=window.qualityOriginalDraw;
-   Renderer.prototype.game=function(...args){const result=draw.apply(this,args);const begin=performance.now();while(performance.now()-begin<12){}return result;};
+   Renderer.prototype.game=function(...args){const result=draw.apply(this,args);const begin=performance.now();while(performance.now()-begin<12){ /* intentional load */ }return result;};
   });
   await step([1/60,1/30],100);
   assert.equal((await state()).width,390,'sustained expensive game frames must still downgrade');
@@ -119,7 +119,7 @@ const {chromium}=require('playwright');
    const set=Renderer.prototype.setAutomaticQuality;
    Renderer.prototype.setAutomaticQuality=function(level){const old=this.quality;const result=set.call(this,level);if(old!==level)window.qualityTransitions.push(level);window.profileDecoration=this.decoration;return result;};
    const draw=Renderer.prototype.game;
-   Renderer.prototype.game=function(...args){const start=performance.now();const result=draw.apply(this,args);if(this.quality==='high')while(performance.now()-start<35){}return result;};
+   Renderer.prototype.game=function(...args){const start=performance.now();const result=draw.apply(this,args);if(this.quality==='high')while(performance.now()-start<35){ /* intentional load */ }return result;};
    game.startTutorial();game.state='playing';game.elapsed=35;game.distance=15000;game.stage=2;game.stageAge=10;game.y=320;game.snapshot();
   });
   for(let i=0;i<4;i++)await live.waitForTimeout(10000);

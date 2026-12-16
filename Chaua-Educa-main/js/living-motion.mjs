@@ -1,5 +1,5 @@
 import {getWeatherMode} from './weather.mjs';
-import {seasonFromFlight,seasonWeights} from './climate-timeline.mjs';
+import {seasonFromFlight} from './climate-timeline.mjs';
 
 const clamp = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 
@@ -22,6 +22,7 @@ export function winterAmount(game) {
     const wm = getWeatherMode();
     if (wm === 'winter') return 1.0;
     if (wm !== 'auto') return 0;
+    if (game?.tutorial) return 0;
     const s = seasonFromFlight(game);
     return (s.from === 3 ? (1 - s.mix) : 0) + (s.to === 3 ? s.mix : 0);
 }
@@ -33,6 +34,7 @@ export function summerSunAmount(game, rain = 0, storm = 0) {
     if (wm === 'storm' || wm === 'rain' || wm === 'winter') return 0;
     if (wm === 'autumn') return 0.25;
     if (wm === 'spring') return 0.55;
+    if (game?.tutorial) return 0.55;
     const s = seasonFromFlight(game);
     const w0 = (s.from === 0 ? 1 - s.mix : 0) + (s.to === 0 ? s.mix : 0);
     const w1 = (s.from === 1 ? 1 - s.mix : 0) + (s.to === 1 ? s.mix : 0);

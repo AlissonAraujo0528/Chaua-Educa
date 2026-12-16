@@ -1,5 +1,5 @@
 // Nunito glyph metrics at 48px and weight 800.
-export const GLYPH_URL=new URL('../Fonts/Nunito/pixi-glyphs.webp',import.meta.url);
+export const GLYPH_URL=new URL('../Fonts/Nunito/pixi-glyphs.webp?v=6e6e3701b07b',import.meta.url);
 export const GLYPHS={
  " ":[0, 0, 13.391],
  "!":[80, 0, 12.484],

@@ -17,6 +17,7 @@ import { activeProbe } from './perf-hooks.mjs';
 import { QUESTIONS } from './questions.mjs';
 import { ACTION_TIMINGS } from './action-states.mjs';
 import {createSurfaceWeather,advanceSurfaceWeather} from './surface-weather.mjs';
+import {spawnFruitBurst,spawnBurst,spawnLeafBurst,spawnFeatherBurst,pushParticle,spawnShieldBreak,spawnWoodBurst,spawnSnowImpact,spawnWaterImpact,advanceGameEffects} from './engine-fx.mjs';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
@@ -48,19 +49,6 @@ export class FlightClock {
     }
 }
 
-const FRUIT_PALETTES = Object.freeze([
-    Object.freeze(['#e0536c', '#f58ea1', '#85bb57', '#ffe894']),
-    Object.freeze(['#d4a366', '#a16e38', '#ffe596', '#7bb850']),
-    Object.freeze(['#ffb03a', '#ff7824', '#ffdc69', '#66bb46']),
-    Object.freeze(['#ff7b2b', '#ffa245', '#332219', '#ffe27d']),
-    Object.freeze(['#6ea644', '#99cf64', '#557d38', '#ffd875']),
-    Object.freeze(['#ffdf40', '#ffe875', '#c8ae32', '#6fb846']),
-    Object.freeze(['#ffcc22', '#ffe666', '#7ec850', '#ffffff'])
-]);
-const SEED_BURST_COLORS = Object.freeze(['#c87a32', '#9e4a22', '#522b13', '#d99438', '#b85e28', '#8a4218']);
-const LEAF_BURST_COLORS = Object.freeze(['#6da855', '#4c8a45', '#9abf68', '#386334']);
-const WOOD_BURST_COLORS = Object.freeze(['#3e2723', '#8d6e63', '#a1887f', '#4e342e', '#9aba67']);
-
 function hasApproachingDanger(entities, px) {
     for (let i = 0; i < entities.length; i++) {
         const e = entities[i];
@@ -72,7 +60,8 @@ function hasApproachingDanger(entities, px) {
 
 // Only flight time advances physics, spawns, powers and warnings.
 export class Game {
-    constructor({ random, seed = Math.floor(Math.random()*4294967296), onEvent = () => {} } = {}) {
+    /** @param {{random?: any, seed?: number, onEvent?: (event: any) => void}} [options] */
+    constructor({ random = undefined, seed = Math.floor(Math.random()*4294967296), onEvent = () => {} } = {}) {
         this.width = WIDTH;
         this.reducedMotion = false;
         this.seed = seed >>> 0;
@@ -82,20 +71,21 @@ export class Game {
     }
 
     snapshot() {
-        if (!this._prevEntityMap) {
+        const self = /** @type {any} */ (this);
+        if (!self._prevEntityMap) {
             Object.defineProperty(this, '_prevEntityMap', { value: new Map(), writable: true, enumerable: false });
             Object.defineProperty(this, '_prevEntityList', { value: [], writable: true, enumerable: false });
             Object.defineProperty(this, '_prevEntityPool', { value: [], writable: true, enumerable: false });
             Object.defineProperty(this, '_previousObj', { value: {}, writable: true, enumerable: false });
         }
-        for (let i = 0; i < this._prevEntityList.length; i++) {
-            this._prevEntityPool.push(this._prevEntityList[i]);
+        for (let i = 0; i < self._prevEntityList.length; i++) {
+            self._prevEntityPool.push(self._prevEntityList[i]);
         }
-        this._prevEntityList.length = 0;
-        this._prevEntityMap.clear();
+        self._prevEntityList.length = 0;
+        self._prevEntityMap.clear();
         for (let i = 0; i < this.entities.length; i++) {
             const e = this.entities[i];
-            const record = this._prevEntityPool.pop() || {};
+            const record = self._prevEntityPool.pop() || {};
             record.x = e.x;
             record.y = e.y;
             record.tumbleAngle = e.tumbleAngle;
@@ -105,10 +95,10 @@ export class Game {
             record.snakePhaseAge = e.snake?.phaseAge;
             record.snakeWarningAge = e.snake?.warningAge;
             record.hawkRetreatTime = e.retreatTime;
-            this._prevEntityList.push(record);
-            this._prevEntityMap.set(e.id, record);
+            self._prevEntityList.push(record);
+            self._prevEntityMap.set(e.id, record);
         }
-        const prev = this._previousObj;
+        const prev = self._previousObj;
         prev.arrivalOffset = this.arrival?.offset || 0;
         prev.refugeX = this.refuge?.x;
         prev.y = this.y;
@@ -120,21 +110,22 @@ export class Game {
         prev.stageAge = this.stageAge;
         prev.wing = this.wing;
         prev.flapImpulse = this.flapImpulse;
-        prev.entities = this._prevEntityMap;
+        prev.entities = self._prevEntityMap;
         this.previous = prev;
     }
 
     visual(alpha) {
         if ((this.state !== 'playing' && this.state !== 'arrival') || !this.previous) return this;
+        const self = /** @type {any} */ (this);
         const lerp = (a,b) => a + (b-a) * Math.max(0, Math.min(1, alpha));
-        if (!this._visualObj) {
+        if (!self._visualObj) {
             Object.defineProperty(this, '_visualObj', { value: Object.create(this), writable: true, enumerable: false });
             Object.defineProperty(this, '_visualRefuge', { value: {}, writable: true, enumerable: false });
             Object.defineProperty(this, '_visualArrival', { value: {}, writable: true, enumerable: false });
         }
-        const view = this._visualObj;
+        const view = self._visualObj;
         if(this.refuge&&Number.isFinite(this.previous.refugeX)){
-            const vr=this._visualRefuge;
+            const vr=self._visualRefuge;
             Object.assign(vr,this.refuge);
             vr.x=lerp(this.previous.refugeX,this.refuge.x);
             view.refuge=vr;
@@ -142,7 +133,7 @@ export class Game {
             view.refuge=this.refuge;
         }
         if(this.arrival){
-            const va=this._visualArrival;
+            const va=self._visualArrival;
             Object.assign(va,this.arrival);
             va.offset=lerp(this.previous.arrivalOffset,this.arrival.offset);
             view.arrival=va;
@@ -163,14 +154,14 @@ export class Game {
         view.shakeDuration = this.shakeDuration;
         view.shakeIntensity = this.shakeIntensity;
 
-        if (!this._visualEntities) {
+        if (!self._visualEntities) {
             Object.defineProperty(this, '_visualEntities', { value: [], writable: true, enumerable: false });
             Object.defineProperty(this, '_visualEntityMap', { value: new Map(), writable: true, enumerable: false });
             Object.defineProperty(this, '_visualSnakeMap', { value: new Map(), writable: true, enumerable: false });
         }
-        const out = this._visualEntities;
-        const entityMap = this._visualEntityMap;
-        const snakeMap = this._visualSnakeMap;
+        const out = self._visualEntities;
+        const entityMap = self._visualEntityMap;
+        const snakeMap = self._visualSnakeMap;
         out.length = this.entities.length;
         for (let i = 0; i < this.entities.length; i++) {
             const e = this.entities[i];
@@ -217,11 +208,11 @@ export class Game {
         view.entities = out;
         // 120Hz simulation vs 180/240Hz monitors: interpolate VFX as well
         // as obstacles, using reusable visual buffers (no per-frame allocation).
-        if(!this._visualParticles){
+        if(!self._visualParticles){
             Object.defineProperty(this,'_visualParticles',{value:[],enumerable:false});
             Object.defineProperty(this,'_visualPopups',{value:[],enumerable:false});
         }
-        const effects=this._visualParticles;
+        const effects=self._visualParticles;
         effects.length=this.particles.length;
         for(let i=0;i<this.particles.length;i++){
             const src=this.particles[i],dst=effects[i]||{};
@@ -237,7 +228,7 @@ export class Game {
                 dst.rotation=lerp(src.prevRotation??src.rotation,src.rotation);
             effects[i]=dst;
         }
-        const labels=this._visualPopups;
+        const labels=self._visualPopups;
         labels.length=this.popups.length;
         for(let i=0;i<this.popups.length;i++){
             const src=this.popups[i],dst=labels[i]||{};
@@ -254,16 +245,78 @@ export class Game {
         this.random = this.randomOverride ?? seededRandom(this.seed ^ 0x9e3779b9);
         this.encounterRandom = this.randomOverride ?? seededRandom(this.seed);
         this.powerRandom = this.randomOverride ?? seededRandom(this.seed ^ 0x85ebca6b);
-        Object.assign(this, {
-            surfaceWeather:createSurfaceWeather(), chapterDiscoveries:[], chapterDiscovery:null, observationOpen:false, observedDetails:[], resumed:false, chapterEntry:false, routeHintShown:false, tutorial:null, won:false, impactContact:null, endCause:null, stageAge:0, refuge:null, arrival:null, afterCountdown:'playing', medal:false,
-            scoreBreakdown:{passage:0,fruit:0,quiz:0,route:0}, routes:new Map(), powerSchedule:{nextAny:8,nextShield:14,nextFeather:24,nextPepper:36},
-            mode, state: 'menu', elapsed: 0, sceneTime: 0, distance: 0, score: 0, fruits: 0, correct: 0,
-            shield: false, feather: 0, pepper: 0, invincible: 0, held: false, holdAge: 0,
-            flapCooldown: 0, pendingTap: 0, stamina: 1, wing: 0, flapImpulse: 0, angle: 0, y: HEIGHT * .48,
-            vy: 0, countdown: 2.4, entities: [], particles: [], popups: [], collectPulse: 0, featherFade: 0, pepperFade: 0, nextSpawn: 1.5,
-            sequence: 0, snakeSequence:0, hawkSequence:0, postHawkRecovery:false, foodSequence:0, lastGap: 320, lastPattern: null, encounterHistory: [], question: null, questionPool: [],
-            answerResult: null, quizPending: false, nextQuizAt: QUIZ_INTERVAL, reviewIds: [], reason: '', stage: 0, nextId: 1, hit: null, impactRemaining: 0, shakeTime: 0, shakeDuration: 0, shakeIntensity: 0,
-        });
+        this.surfaceWeather = createSurfaceWeather();
+        this.chapterDiscoveries = [];
+        this.chapterDiscovery = /** @type {any} */ (null);
+        this.observationOpen = false;
+        this.observedDetails = [];
+        this.resumed = false;
+        this.chapterEntry = false;
+        this.routeHintShown = false;
+        this.tutorial = /** @type {any} */ (null);
+        this.won = false;
+        this.impactContact = /** @type {any} */ (null);
+        this.endCause = /** @type {any} */ (null);
+        this.stageAge = 0;
+        this.refuge = /** @type {any} */ (null);
+        this.arrival = /** @type {any} */ (null);
+        this.afterCountdown = 'playing';
+        this.medal = false;
+        this.scoreBreakdown = { passage: 0, fruit: 0, quiz: 0, route: 0 };
+        this.routes = new Map();
+        this.powerSchedule = { nextAny: 8, nextShield: 14, nextFeather: 24, nextPepper: 36 };
+        this.mode = mode;
+        this.state = 'menu';
+        this.elapsed = 0;
+        this.sceneTime = 0;
+        this.distance = 0;
+        this.score = 0;
+        this.fruits = 0;
+        this.correct = 0;
+        this.shield = false;
+        this.feather = 0;
+        this.pepper = 0;
+        this.invincible = 0;
+        this.held = false;
+        this.holdAge = 0;
+        this.flapCooldown = 0;
+        this.pendingTap = 0;
+        this.stamina = 1;
+        this.wing = 0;
+        this.flapImpulse = 0;
+        this.angle = 0;
+        this.y = HEIGHT * .48;
+        this.vy = 0;
+        this.countdown = 2.4;
+        this.entities = /** @type {any[]} */ ([]);
+        this.particles = /** @type {any[]} */ ([]);
+        this.popups = /** @type {any[]} */ ([]);
+        this.collectPulse = 0;
+        this.featherFade = 0;
+        this.pepperFade = 0;
+        this.nextSpawn = 1.5;
+        this.sequence = 0;
+        this.snakeSequence = 0;
+        this.hawkSequence = 0;
+        this.postHawkRecovery = false;
+        this.foodSequence = 0;
+        this.lastGap = 320;
+        this.lastPattern = /** @type {any} */ (null);
+        this.encounterHistory = [];
+        this.question = /** @type {any} */ (null);
+        this.questionPool = [];
+        this.answerResult = /** @type {any} */ (null);
+        this.quizPending = false;
+        this.nextQuizAt = QUIZ_INTERVAL;
+        this.reviewIds = [];
+        this.reason = '';
+        this.stage = 0;
+        this.nextId = 1;
+        this.hit = /** @type {any} */ (null);
+        this.impactRemaining = 0;
+        this.shakeTime = 0;
+        this.shakeDuration = 0;
+        this.shakeIntensity = 0;
         this.snapshot();
     }
 
@@ -305,9 +358,12 @@ export class Game {
 
     flap(tap = false) {
         if (this.flapCooldown > 0) return;
+        // Avoid repeating upward thrusts into the ceiling bounce loop under shield grace.
+        if (this.invincible > 0 && !tap && this.y <= CONTACT.top + CONTACT.recoveryMargin + 4) return;
         // Every wingbeat restores upward velocity, including when tired or falling.
-        // Fatigue softens sustained climbing without making the control ineffective.
+        // Fatigue softens sustained climbing while quick taps still expend stamina.
         this.vy = -(tap ? FLIGHT.tapLift : FLIGHT.holdLift + FLIGHT.staminaLift * this.stamina);
+        if (tap) this.stamina = Math.max(.08, this.stamina - .03);
         this.flapCooldown = FLIGHT.flapInterval;
         this.pendingTap = 0;
         this.wing = 1;
@@ -354,7 +410,7 @@ export class Game {
         this.onEvent({ type: 'points', value: value * multiplier });
         this.popups.push({x:this.x+28,y:this.y-30,prevY:this.y-30,
             text:`+${value*multiplier}`,gold:multiplier>=2,life:.85});
-        if(this.popups.length>6)this.popups.shift();
+        if(this.popups.length>6){this.popups.copyWithin(0,1);this.popups.pop();}
     }
 
     power(kind) {
@@ -364,7 +420,7 @@ export class Game {
         if (kind === 'feather') {this.feather = FEATHER_SECONDS;this.featherFade=0;}
         if (kind === 'pepper') {this.pepper = 6.0;this.triggerShake(5, 0.16);this.pepperFade=0;}
         this.onEvent({ type: kind, renewed });
-        if(kind!=='pepper')this.burst(this.x, this.y, kind==='shield'?'#aedf8d':'#ffd76b',12);
+        this.burst(this.x, this.y, kind==='pepper'?'#ff7b36':kind==='shield'?'#aedf8d':'#ffd76b',12);
     }
 
     recover(host, boundary) {
@@ -375,6 +431,9 @@ export class Game {
         } else if (boundary) {
             this.y = boundary === 'top' ? CONTACT.top + CONTACT.recoveryMargin : CONTACT.bottom - CONTACT.recoveryMargin;
             this.vy = boundary === 'top' ? 120 : -180;
+        } else {
+            // Damp steep plunge/climb velocity after mid-air predator shield rebounds.
+            this.vy = Math.max(-180, Math.min(180, this.vy * .45));
         }
         this.previous.y = this.y;
     }
@@ -452,7 +511,7 @@ export class Game {
                     this.leafBurst(this.x, entity.hitSide === 'top' ? host.top : host.bottom, 10);
                 }
             }
-            if(!this.reducedMotion)this.shieldBreak();
+            if(!this.reducedMotion){this.shieldBreak();this.triggerShake(7,.18);}
             this.featherBurst(['#d6edb0','#7ead5a','#e9f4ca'],12);
             this.recover(host, boundary);
             this.onEvent({ type: 'shield-break', animal, boundary });
@@ -563,196 +622,21 @@ export class Game {
         this.observationOpen=false;return true;
     }
 
-    fruitBurst(x, y, variety, multiplier = 1) {
-        const probe=activeProbe,burstAt=probe?probe.begin('vfx.fruitBurst'):0;
-        const colors = FRUIT_PALETTES[(variety ?? 0) % FRUIT_PALETTES.length];
-        const count = 12;
-        for (let i = 0; i < count; i++) {
-            const a = i * Math.PI * 2 / count;
-            const speed = 65 + (i * 31) % 85;
-            this.particle({
-                x, y,
-                vx: Math.cos(a) * speed,
-                vy: Math.sin(a) * speed - 30,
-                life: .55, maxLife: .55,
-                color: multiplier >= 2 ? '#ffe39a' : colors[i % colors.length],
-                spark: true,
-                size: 2.2 + (i % 3) * 1.2
-            });
-        }
-        // Dispersao de sementes pelo chaua apos comer a fruta
-        const seedColors = SEED_BURST_COLORS;
-        const seedCount = 5;
-        const random = this.cosmeticRandom ?? Math.random;
-        for (let s = 0; s < seedCount; s++) {
-            const seedAngle = (s * 0.45 - 0.9) + (random() - 0.5) * 0.35;
-            this.particle({
-                x: x + (random() - 0.5) * 12,
-                y: y + (random() - 0.5) * 10,
-                vx: Math.sin(seedAngle) * (30 + random() * 40) - 20,
-                vy: random() * 30 + 15,
-                life: 1.0 + random() * 0.4,
-                maxLife: 1.4,
-                color: seedColors[s % seedColors.length],
-                spark: true, seed: true, delay: ACTION_TIMINGS.biteOpen,
-                size: 6.5 + random() * 1.5,
-                rotation: random() * Math.PI * 2,
-                spin: (random() - 0.5) * 9
-            });
-        }
-        for (let j = 0; j < 3; j++) {
-            const angle = -Math.PI * 0.5 + (j - 1) * 0.7;
-            this.particle({
-                x: x + (j - 1) * 8, y: y - 5,
-                vx: Math.cos(angle) * 35,
-                vy: Math.sin(angle) * 45 - 20,
-                life: .65, maxLife: .65,
-                color: '#fff9cf',
-                spark: true,
-                size: 3
-            });
-        }
-        if(probe)probe.end('vfx.fruitBurst',burstAt,{particlesCreated:20});
-    }
-
-    burst(x, y, color, count) {
-        for(let i=0;i<count;i++) {
-            const a=i*Math.PI*2/count, speed=55+(i*29)%85;
-            this.particle({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-25,life:.6,maxLife:.6,color,spark:true});
-        }
-    }
-
-    leafBurst(x, y, count = 10) {
-        const colors = LEAF_BURST_COLORS;
-        for (let i = 0; i < count; i++) {
-            const a = (i * 1.8) + (i % 2 ? 0.3 : -0.3);
-            const speed = 40 + (i * 23) % 70;
-            this.particle({
-                x: x + (i % 3 - 1) * 20,
-                y: y + (i % 2) * 15,
-                vx: Math.cos(a) * speed - 60,
-                vy: Math.abs(Math.sin(a)) * speed + 30,
-                life: 0.9,
-                maxLife: 0.9,
-                color: colors[i % colors.length]
-            });
-        }
-    }
-
-    featherBurst(colors, count) {
-        // Cosmetic variation must not consume the obstacle/question random stream.
-        for(let i=0;i<count;i++) {
-            const angle=i*Math.PI*2/count, speed=125+(i*37)%95;
-            this.particle({x:this.x,y:this.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-55,
-                life:.48,maxLife:.48,color:colors[i%colors.length],feather:true,rotation:angle,spin:i%2?9:-7});
-        }
-    }
-
-    particle(p) {
-        if(this.particles.length>=96)this.particles.shift();
-        p.prevX=p.x;p.prevY=p.y;
-        if(Number.isFinite(p.rotation))p.prevRotation=p.rotation;
-        this.particles.push(p);
-    }
-
-    shieldBreak() {
-        for(let i=0;i<8;i++){
-            const a=i*Math.PI/4, dx=Math.cos(a),dy=Math.sin(a);
-            const life=.30, speed=110;
-            this.particle({x:this.x+42*dx,y:this.y+42*dy,vx:dx*speed,vy:dy*speed,
-                life,maxLife:life,shieldShard:true,rotation:a, size:12});
-        }
-    }
-
-    woodBurst(x,y,nx=-1,ny=0) {
-        const colors=WOOD_BURST_COLORS;
-        for(let i=0;i<18;i++) {
-            const a=(i/17-.5)*2.6;
-            const dust=i%4===0;
-            const life=dust?.36:.7;
-            this.particle({x,y,vx:(nx*Math.cos(a)-ny*Math.sin(a))*(100+i*5),
-                vy:(ny*Math.cos(a)+nx*Math.sin(a))*(100+i*5),
-                life,maxLife:life,color:dust?'#c7a77d':colors[i%colors.length],chip:!dust,puff:dust,
-                splinter:!dust&&i%2===0,size:dust?4+i%3:3+i%5,rotation:a,spin:i%2?8:-10});
-        }
-    }
-
-    snowImpact(x,y,nx,ny) {
-        for(let i=0;i<10;i++){
-            const angle=(i/9-.5)*2.9;
-            const life=.32+(i%4)*.06;
-            const speed=48+i*6;
-            this.particle({x,y,vx:(nx*Math.cos(angle)-ny*Math.sin(angle))*speed,
-                vy:(ny*Math.cos(angle)+nx*Math.sin(angle))*speed,life,maxLife:life,
-                color:i%2?'#e6f3fa':'#f8fdff',size:2+i%4,puff:true,snowDust:true});
-        }
-    }
-
-    waterImpact(x,y,nx,ny) {
-        for(let i=0;i<8;i++){
-            const spread=(i-3.5)/3.5;
-            const life=.27+(i%3)*.06;
-            this.particle({x,y,vx:nx*90-ny*spread*90,vy:ny*91+nx*spread*90,
-                life,maxLife:life,size:4+i%3,waterImpact:true});
-        }
-    }
-
-    advanceEffects(dt) {
-        this.collectPulse=Math.max(0,this.collectPulse-dt);
-        this.featherFade=Math.max(0,this.featherFade-dt);
-        this.pepperFade=Math.max(0,this.pepperFade-dt);
-        this.flapImpulse=Math.max(0,this.flapImpulse-dt*5.0);
-        if(this.shakeTime>0){this.shakeTime=Math.max(0,this.shakeTime-dt);if(this.shakeTime===0){this.shakeDuration=0;this.shakeIntensity=0;}}
-        let deadPopups=false;
-        for(let i=0;i<this.popups.length;i++){
-            const p=this.popups[i];
-            p.prevY=p.y;
-            p.life-=dt;
-            if(!this.reducedMotion)p.y-=24*dt;
-            if(!(p.life>0))deadPopups=true;
-        }
-        if(deadPopups){
-            let write=0;
-            for(let read=0;read<this.popups.length;read++){
-                if(this.popups[read].life>0){
-                    if(write!==read)this.popups[write]=this.popups[read];
-                    write++;
-                }
-            }
-            this.popups.length=write;
-        }
-        for(let i=0;i<this.entities.length;i++){const e=this.entities[i];if(e.breakFx){e.breakFx.age+=dt;if(e.breakFx.age>=.36)e.breakFx=undefined;}}
-        if(this.hit) {this.hit.age+=dt;if(this.hit.age>=.3)this.hit=null;}
-        let deadParticles=false;
-        for(let i=0;i<this.particles.length;i++) {
-            const p=this.particles[i];
-            if(p.delay>0){
-                p.delay=Math.max(0,p.delay-dt);
-                if(p.delay>0)continue;
-            }
-            p.prevX=p.x;p.prevY=p.y;
-            if(Number.isFinite(p.rotation))p.prevRotation=p.rotation;
-            p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
-            if(p.snowDust)p.vy+=155*dt;
-            if(p.waterImpact)p.vy+=380*dt;
-            if(p.feather||p.chip||p.seed) {p.vy+=(p.chip?380:p.seed?320:210)*dt;p.rotation+=p.spin*dt;}
-            if(!(p.life>0))deadParticles=true;
-        }
-        if(deadParticles){
-            let write=0;
-            for(let read=0;read<this.particles.length;read++){
-                if(this.particles[read].life>0){
-                    if(write!==read)this.particles[write]=this.particles[read];
-                    write++;
-                }
-            }
-            this.particles.length=write;
-        }
-    }
+    fruitBurst(x, y, variety, multiplier = 1) { return spawnFruitBurst(this, x, y, variety, multiplier); }
+    burst(x, y, color, count) { return spawnBurst(this, x, y, color, count); }
+    leafBurst(x, y, count = 10) { return spawnLeafBurst(this, x, y, count); }
+    featherBurst(colors, count) { return spawnFeatherBurst(this, colors, count); }
+    particle(p) { return pushParticle(this, p); }
+    shieldBreak() { return spawnShieldBreak(this); }
+    woodBurst(x,y,nx=-1,ny=0) { return spawnWoodBurst(this,x,y,nx,ny); }
+    snowImpact(x,y,nx,ny) { return spawnSnowImpact(this,x,y,nx,ny); }
+    waterImpact(x,y,nx,ny) { return spawnWaterImpact(this,x,y,nx,ny); }
+    advanceEffects(dt) { return advanceGameEffects(this, dt); }
 
     woodRects(entity) {
-        if(!this._woodRectsBuffer)Object.defineProperty(this,'_woodRectsBuffer',{value:[],writable:true,enumerable:false});
-        return livingWoodRects(entity,HEIGHT,this._woodRectsBuffer);
+        const self = /** @type {any} */ (this);
+        if(!self._woodRectsBuffer)Object.defineProperty(this,'_woodRectsBuffer',{value:[],writable:true,enumerable:false});
+        return livingWoodRects(entity,HEIGHT,self._woodRectsBuffer);
     }
 
     snakeRects(entity) {
@@ -785,12 +669,13 @@ export class Game {
             this.onEvent({ type: 'quiet' });
             return;
         }
-        const spawnWidth = Math.max(this.width, this.viewWidth || this.width);
-        const margin = this.viewWidth ? 180 : 80;
+        const self = /** @type {any} */ (this);
+        const spawnWidth = Math.max(this.width, self.viewWidth || this.width);
+        const margin = self.viewWidth ? 180 : 80;
         const x = spawnWidth + margin;
         // The widest pickup glow reaches 42 units before scaling. Leave
-        // room for its pulse, the first simulation step and camera shake.
-        const pickupEntryX = spawnWidth + 56 + this.shakeIntensity;
+        // room for its pulse and first simulation step without visual shake drift.
+        const pickupEntryX = spawnWidth + 56;
         const travel = (x - this.x) / this.speed;
         const plan=planEncounter({sequence:n,elapsed:this.elapsed,lastCenter:this.lastGap,lastPattern:this.lastPattern,profile,speed:this.speed,stage:this.stage,random:this.encounterRandom,recentPatterns:this.encounterHistory.map(e=>e.pattern)});
         const recovery=!soloHawk&&this.postHawkRecovery;
@@ -801,13 +686,13 @@ export class Game {
             plan.fruits=[{x:15,y:plan.center}];plan.optional=false;plan.variant='plain';
             this.postHawkRecovery=false;this.chapterEntry=false;
         }
+        const prevCenter = this.lastGap;
         let {gap,center}=plan;
         if(this.stage===2)plan.interval+=.15;
         if(this.stage===3)plan.interval+=.1;
-        this.lastGap = center;
         this.lastPattern = plan.id;
         this.encounterHistory.push({sequence:n,pattern:soloHawk?'hawk':plan.id,center,gap,elapsed:this.elapsed});
-        if(this.encounterHistory.length>12)this.encounterHistory.shift();
+        if(this.encounterHistory.length>12){this.encounterHistory.copyWithin(0,1);this.encounterHistory.pop();}
         const hawkAlone = soloHawk;
         let hasSnake = false, encounterGap = gap;
         if (hawkAlone) {
@@ -829,14 +714,22 @@ export class Game {
             const attackType=hasSnake?attackAt(SNAKE_ATTACK_ORDER,this.snakeSequence,this.seed,0xa271):null;
             const gentle=this.mode==='tranquilo';
             encounterGap=gap+(hasSnake?Math.max(profile.snakeClearance??180,snakeAttack({attackType}).clearance):0);
-            // Widen below the planned safe flight line. Changing the gap must
-            // not pull that line up by half the snake's extra clearance.
-            // When the lower trunk cannot fit, keep a normal passage and offer
-            // this attack at the next encounter with sufficient vertical room.
-            if(hasSnake && center-85+encounterGap>HEIGHT-35){hasSnake=false;encounterGap=gap;}
+            // Widen below the planned safe flight line. Gently guide center up
+            // within the per-obstacle shift limit so snakes appear reliably in Tranquilo.
+            if(hasSnake && center-85+encounterGap>HEIGHT-35){
+                const maxSnakeCenter=HEIGHT-35-encounterGap+85;
+                const minReachable=Math.max(200,prevCenter-55);
+                if(minReachable<=maxSnakeCenter){
+                    center=Math.min(center,Math.max(minReachable,maxSnakeCenter));
+                }else{
+                    hasSnake=false;encounterGap=gap;
+                    center=minReachable;
+                }
+            }
             const top=hasSnake?center-85:center-gap/2;
             const bottom=top+encounterGap;
             if(hasSnake)this.snakeSequence++;
+            this.encounterHistory.at(-1).center=center;
             this.encounterHistory.at(-1).gap=encounterGap;
             const wood = { id: this.nextId++, kind: 'wood', x, y: 0, top, bottom, variant, recovery, scored: false, route:n, encounter:plan.id };
             if (this.stage >= 1 && !hasSnake && variant === 'plain') {
@@ -855,9 +748,10 @@ export class Game {
             }
             this.entities.push(wood);
         }
+        this.lastGap = center;
         const fruits=hawkAlone?[{x:15,y:center}]:plan.fruits;
-        this._nearbySnakesBuffer ??= [];
-        const nearbySnakes = this._nearbySnakesBuffer;
+        self._nearbySnakesBuffer ??= [];
+        const nearbySnakes = self._nearbySnakesBuffer;
         nearbySnakes.length = 0;
         for (let i = 0; i < this.entities.length; i++) {
             const ent = this.entities[i];
@@ -926,7 +820,8 @@ export class Game {
         if(this.distance<journeyLength(this.mode))return;
         const danger=hasApproachingDanger(this.entities, this.x);
         if(danger || (this.quizDue&&!this.refuge))return;
-        if(!this.refuge){this.refuge={x:Math.max(this.width,this.viewWidth||this.width)+220,y:320};this.onEvent({type:'refuge'});}
+        const self = /** @type {any} */ (this);
+        if(!this.refuge){this.refuge={x:Math.max(this.width,self.viewWidth||this.width)+220,y:320};this.onEvent({type:'refuge'});}
         this.refuge.x=Math.max(330,this.refuge.x-this.speed*dt);
         if(this.refuge.x<=330 && Math.abs(this.y-this.refuge.y)<=60) {
             this.state='arrival';this.arrival={age:0,offset:0,fromY:this.y};this.cancelInput();this.snapshot();
@@ -934,13 +829,14 @@ export class Game {
     }
 
     _getPlayerBody(pose) {
+        const self = /** @type {any} */ (this);
         const px = this.x, py = this.y, pa = this.angle;
-        if (!this._cachedPlayerBody || this._cachedPX !== px || this._cachedPY !== py || this._cachedPA !== pa) {
-            this._cachedPX = px; this._cachedPY = py; this._cachedPA = pa;
+        if (!self._cachedPlayerBody || self._cachedPX !== px || self._cachedPY !== py || self._cachedPA !== pa) {
+            self._cachedPX = px; self._cachedPY = py; self._cachedPA = pa;
             pose.x = px; pose.y = py; pose.angle = pa;
-            this._cachedPlayerBody = playerShapes(px, py, pa, pose, this._playerShapesBuffer);
+            self._cachedPlayerBody = playerShapes(px, py, pa, pose, self._playerShapesBuffer);
         }
-        return this._cachedPlayerBody;
+        return self._cachedPlayerBody;
     }
 
     tick(dt) {
@@ -989,6 +885,9 @@ export class Game {
         if(previousFeather>0 && this.feather===0){this.featherFade=ACTION_TIMINGS.featherFade;this.onEvent({type:'feather-end'});}
         const previousPepper=this.pepper;
         this.pepper=Math.max(0,this.pepper-dt);
+        if(!this.reducedMotion&&this.pepper>0&&Math.floor(this.pepper*18)!==Math.floor(previousPepper*18)){
+            this.particle({x:this.x-26,y:this.y+6+(this.pepper*73%12-6),vx:-130,vy:(this.pepper*41%30-15),life:.26,maxLife:.26,color:Math.floor(this.pepper*18)%2?'#ff7034':'#ffd269',spark:true,size:2.6});
+        }
         if(previousPepper>0 && this.pepper===0){this.pepperFade=ACTION_TIMINGS.pepperFade;this.onEvent({type:'pepper-end'});}
         this.invincible = Math.max(0, this.invincible - dt);
         this.flapCooldown = Math.max(0, this.flapCooldown - dt);
@@ -1013,16 +912,17 @@ export class Game {
             }
             this.advanceEffects(dt);return;
         }
-        if(!this._playerShapesBuffer){
+        const self = /** @type {any} */ (this);
+        if(!self._playerShapesBuffer){
             Object.defineProperty(this,'_playerShapesBuffer',{value:[],writable:true,enumerable:false});
             Object.defineProperty(this,'_hawkShapesBuffer',{value:[],writable:true,enumerable:false});
             Object.defineProperty(this,'_poseScratch',{value:{time:0,wing:0,flapImpulse:0,reduced:false,x:0,y:0,angle:0},writable:true,enumerable:false});
         }
         const boundaryX=this.x,boundaryY=this.y,boundaryAngle=this.angle;
-        const pose=this._poseScratch;
+        const pose=self._poseScratch;
         pose.time=this.sceneTime;pose.wing=this.wing;pose.flapImpulse=this.flapImpulse;pose.reduced=this.reducedMotion;
         pose.x=boundaryX;pose.y=boundaryY;pose.angle=boundaryAngle;
-        const boundaryBody=playerShapes(boundaryX,boundaryY,boundaryAngle,pose,this._playerShapesBuffer);
+        const boundaryBody=playerShapes(boundaryX,boundaryY,boundaryAngle,pose,self._playerShapesBuffer);
         let bodyTop=Infinity,bodyBottom=-Infinity;
         for(let i=0;i<boundaryBody.length;i++){
             const polygon=boundaryBody[i];
@@ -1044,8 +944,8 @@ export class Game {
         }
 
         // Lazy evaluation of player collision polygons, automatically invalidated if recover() repositions the bird.
-        this._cachedPX = boundaryX; this._cachedPY = boundaryY; this._cachedPA = boundaryAngle;
-        this._cachedPlayerBody = boundaryBody;
+        self._cachedPX = boundaryX; self._cachedPY = boundaryY; self._cachedPA = boundaryAngle;
+        self._cachedPlayerBody = boundaryBody;
 
         for (let i = 0; i < this.entities.length; i++) {
             const e = this.entities[i];
@@ -1053,7 +953,7 @@ export class Game {
             const px = this.x;
             if (e.kind === 'hawk') {
                 advanceHawk(e,dt,speed,px,this.y);
-                if (e.phase !== 'warning' && !e.harmless && Math.abs(e.x-px)<180 && Math.abs(e.y-this.y)<140 && shapesIntersect(this._getPlayerBody(pose),hawkShapes(e,this.sceneTime,this.reducedMotion,this._hawkShapesBuffer))) this.collide(e, true);
+                if (e.phase !== 'warning' && !e.harmless && Math.abs(e.x-px)<180 && Math.abs(e.y-this.y)<140 && shapesIntersect(this._getPlayerBody(pose),hawkShapes(e,this.sceneTime,this.reducedMotion,self._hawkShapesBuffer))) this.collide(e, true);
                 continue;
             }
             e.x -= speed * dt;
@@ -1065,7 +965,8 @@ export class Game {
                     if(hit)this.collide(e.snake,true,e);
                 }
                 // Broad-phase horizontal check: livingWoodRects span at most [e.x - 73, e.x + 108]
-                if (e.x + 115 >= px - 28 && e.x - 80 <= px + 28) {
+                // while player beak/head shapes extend through px + 46.8.
+                if (e.x + 115 >= px - 32 && e.x - 80 <= px + 50) {
                     if (!e.grazed && !this.reducedMotion && this.state === 'playing') {
                         if (Math.abs(this.y - e.top) < 60 || Math.abs(this.y - e.bottom) < 60) {
                             e.grazed = true;
@@ -1087,8 +988,8 @@ export class Game {
                 if (!e.scored && e.x + 85 < px - 20) { e.scored = true; if (!e.broken && !e.contacted) this.addScore(1); }
             } else if (!e.collected && Math.abs(e.x-px)<100 && Math.abs(e.y-this.y)<90 && pickupHitsPlayer(e,this._getPlayerBody(pose),this.elapsed,this.reducedMotion)) this.collect(e);
         }
-        const minBound = (this.viewLeft !== undefined ? this.viewLeft : 0) - 260;
-        const maxBound = Math.max(this.width, this.viewWidth || this.width) + 800;
+        const minBound = (self.viewLeft !== undefined ? self.viewLeft : 0) - 260;
+        const maxBound = Math.max(this.width, self.viewWidth || this.width) + 800;
         let deadEntities=false;
         for(let i=0;i<this.entities.length;i++){
             const e=this.entities[i];

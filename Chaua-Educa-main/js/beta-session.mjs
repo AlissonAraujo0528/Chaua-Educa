@@ -12,7 +12,7 @@ const choice=(s,set,fallback='nao-informado')=>set.has(s)?s:fallback;
 const rating=v=>Number.isInteger(Number(v))&&Number(v)>=1&&Number(v)<=5?Number(v):null;
 const round=v=>Number.isFinite(v)?Math.round(v*100)/100:null;
 export class BetaSession {
- constructor({id='sessao-local',build=GAME_VERSION,device={},instrumented=false}={}){
+ constructor(/** @type {any} */ {id='sessao-local',build=GAME_VERSION,device={},instrumented=false}={}){
   this.id=text(id,80);this.build=text(build,80);this.device={group:choice(device.group,groups),family:choice(device.family,devices),environment:choice(device.environment,environments),model:text(device.model,80),browser:text(device.browser,80),viewport:Array.isArray(device.viewport)?device.viewport.slice(0,2).map(v=>Number.isFinite(v)?v:null):[],dpr:Number.isFinite(device.dpr)?device.dpr:null};
   this.active=true;this.previous=null;this.startedAt=null;this.lastAt=null;this.frames=new Float32Array(BETA_MAX_FRAMES);this.stages=new Uint8Array(BETA_MAX_FRAMES);this.profileIds=new Uint8Array(BETA_MAX_FRAMES);this.modes=new Uint8Array(BETA_MAX_FRAMES);this.length=0;this.dropped=0;this.transitions=[];this.profiles=[];this.attempts=[];this.currentAttempt=null;this.events={};this.lastContext='';this.instrumented=!!instrumented;this.truncated=false;
  }
@@ -28,7 +28,7 @@ export class BetaSession {
   if(this.attempts.length>=30){this.truncated=true;this.currentAttempt=null;return;}
   this.attempts.push({seed:game.seed>>>0,mode:game.mode==='tranquilo'?'tranquilo':'aventura',training:!!game.tutorial,resumed:!!game.resumed,partial:!!game.partial,outcome:'nao-concluido'});this.currentAttempt=this.attempts.at(-1);
  }
- frame(now,{stateBefore,stateAfter,visible=true,focused=true,training=false,mode='aventura',stage=0,profile='nao-informado',viewport=[],instrumented=false}={}){
+ frame(now,/** @type {any} */ {stateBefore,stateAfter,visible=true,focused=true,training=false,mode='aventura',stage=0,profile='nao-informado',viewport=[],instrumented=false}={}){
   if(!this.active||!Number.isFinite(now))return;
   if(this.startedAt===null)this.startedAt=now;this.lastAt=now;this.instrumented||=!!instrumented;
   const state=states.has(stateAfter)?stateAfter:'outro',context=state+'|'+mode+'|'+stage+'|'+profile+'|'+viewport.join('x');

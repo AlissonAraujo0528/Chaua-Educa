@@ -18,7 +18,7 @@ const out='test-results/mobile-home';fs.mkdirSync(out,{recursive:true});
    if(width===390){
     let continueLoading;
     const delayed=new Promise(resolve=>{continueLoading=resolve;});
-    await page.route('**/public/hawk/fly/flight.webp',async route=>{await delayed;await route.continue();});
+    await page.route('**/public/hawk/fly/flight.webp*',async route=>{await delayed;await route.continue();});
     try{
      await page.goto(url,{waitUntil:'domcontentloaded'});
      await page.waitForFunction(async()=>{

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,FlightClock,STEP} from '../Chaua-Educa-main/js/engine.mjs';
-import {ACTION_TIMINGS} from '../Chaua-Educa-main/js/action-states.mjs';
+import {Game,FlightClock} from '../Chaua-Educa-main/js/engine.mjs';
 function flight(){const g=new Game();g.state='playing';g.nextSpawn=Infinity;return g;}
 test('fatal impact recoils then remains stunned with frozen flight and ends exactly once',()=>{
  const events=[],g=flight();g.onEvent=e=>events.push(e);g.feather=6;

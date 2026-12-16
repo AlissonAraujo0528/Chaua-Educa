@@ -37,6 +37,7 @@ const engine=process.env.UI_BROWSER||'chromium';
     const box=await page.locator(dialog).boundingBox();assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1);
     await page.locator(dialog).evaluate(d=>d.close());
    }
+   await page.locator('input[name=mode][value=aventura]').check();
    await page.locator('#btnStart').click();await page.waitForFunction(()=>document.querySelector('#app').classList.contains('in-flight'));
    await page.evaluate(async()=>{const {game}=await import('/js/script.js');const {journeyLength}=await import('/js/journey.mjs');game.state='playing';game.elapsed=320;game.distance=journeyLength(game.mode)*.94;game.stage=3;game.score=942;game.fruits=177;game.correct=20;game.endCause='quiz';game.end(false,'Um novo voo começa com o que você aprendeu.');});
    await page.locator('#result-dialog').waitFor({state:'visible'});

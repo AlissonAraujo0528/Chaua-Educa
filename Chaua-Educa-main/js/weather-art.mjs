@@ -37,7 +37,7 @@ export function dripOrigin(wood,time,wind=0,out={}){
  out.x=wood.x+29+(px-f.anchor[0])*scale+lean*(y-wood.top);out.y=y;return out;
 }
 export class TreeDrips{
- constructor(){this.items=Array.from({length:24},()=>({age:2,active:false}));this.emitters=new Map();this.activeIds=new Set();this.lastTime=undefined;this.hasActive=false;}
+ constructor(){this.items=Array.from({length:24},()=>({age:2,active:false,id:0,x:0,y:0,vy:0,splashAge:-1}));this.emitters=new Map();this.activeIds=new Set();this.lastTime=undefined;this.hasActive=false;}
  draw(c,game,time,wet,wind,low,reduced,bounds){
   if(this.lastTime===undefined||time<this.lastTime){this.lastTime=time;this.emitters.clear();for(const p of this.items)p.active=false;this.hasActive=false;}
   const dt=Math.max(0,Math.min(.25,time-this.lastTime));this.lastTime=time;

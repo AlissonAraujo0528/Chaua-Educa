@@ -9,6 +9,10 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(root,{waitUntil:'networkidle'});
   assert.equal(await page.locator('#chaua-qa-panel').count(),0,'normal gameplay cannot show diagnostic UI');
+  await page.locator('#open-settings').click();
+  assert.equal(await page.locator('#perf-lab-details').isHidden(),true,'DEV Test stays hidden by default');
+  assert.equal(await page.locator('#perf-settings-group').isHidden(),true,'JSON recording settings stay hidden by default');
+  await page.locator('#settings-dialog .close-dialog').first().click();
   await page.goto(root+'?perf-test=1',{waitUntil:'networkidle'});
   await page.locator('#start-training:not([disabled])').click();
   await page.evaluate(async()=>{
@@ -47,7 +51,13 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
    await flight.goto(root+(diagnostic?'?perf-test=1':''));
    if(diagnostic)await flight.locator('#chaua-qa-panel').getByRole('button',{name:'Iniciar'}).click();
    await flight.locator('#start-training:not([disabled])').waitFor();
+   if(!diagnostic){
+    await flight.locator('#open-settings').click();
+    await flight.locator('#diagnostic-mode-toggle').check();
+    await flight.locator('#settings-dialog .close-dialog').first().click();
+   }
    await flight.locator('#inputPlayer').fill('Teste JSON');
+   await flight.locator('input[name=mode][value=aventura]').check();
    await flight.locator('#btnStart').click();
    await flight.locator('#result-dialog').waitFor({state:'visible'});
    const button=flight.locator('#result-dialog').getByRole('button',{name:'Baixar JSON da partida'});
@@ -76,6 +86,7 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
   await labPage.goto(root,{waitUntil:'networkidle'});
   assert.equal(await labPage.locator('#chaua-qa-panel').count(),0);
   await labPage.locator('#open-settings').click();
+  await labPage.locator('#diagnostic-mode-toggle').check();
   await labPage.locator('#perf-lab-details summary').click();
   await labPage.locator('[data-perf-preset="winter-compact"]').click();
   await labPage.locator('#chaua-qa-panel').waitFor();

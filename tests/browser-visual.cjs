@@ -98,7 +98,7 @@ const components=function(rgba,width,height,selected){
   });
   for(const r of snakeChecks){
    assert.equal(r.count,1,'A2 snake must be drawn as one sprite without a second head');
-   assert.ok(r.src.endsWith(r.pose.key==='idle'?'/public/snake/base/idle.webp':'/public/snake/attack/attack.webp'));
+   assert.ok(r.src.split(/[?#]/)[0].endsWith(r.pose.key==='idle'?'/public/snake/base/idle.webp':'/public/snake/attack/attack.webp'));
    assert.equal(r.frameW,384);
    assert.ok(r.hitboxes>10,'A2 collision mask missing');
    assert.deepEqual(r.pose,r.normalPose,'Reduced motion retains the same collision pose');

@@ -57,7 +57,7 @@ function transform(m,x,y,out=null){
 // Released particles live in world coordinates; subsequent poses cannot drag them.
 export class AnimalWeather {
  constructor(){
-  this.actors=new Map();this.particles=[];this.time=null;this.seed=null;this.enabled=false;
+  this.actors=new Map();this.particles=[];this._deadParticles=[];this.time=null;this.seed=null;this.enabled=false;
   this._contactScratch=[];this._invScratch={a:1,b:0,c:0,d:1,e:0,f:0};this._ptA=[0,0];this._ptB=[0,0];
  }
  begin(c,{time=0,seed=0,speed=0,wind=0,snow=0,snowfall=0,wet=0,rain=0,reduced=false,low=false}={}){

@@ -13,12 +13,12 @@ function hasNativeRaf() {
 
 function nextFrameOrTimer() {
  if (!hasNativeRaf()) return new Promise(resolve => setTimeout(resolve, 0));
- return new Promise(resolve => {
+ return /** @type {Promise<void>} */ (new Promise(resolve => {
   let done = false;
   const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(); };
   const timer = setTimeout(finish, 25);
   window.requestAnimationFrame(finish);
- });
+ }));
 }
 
 export function resetTaskSlice() {
@@ -57,7 +57,8 @@ async function tryImageBitmap(image) {
 }
 
 // Bound transfer, decoding and bitmap creation. A failed attempt never publishes a partial cache.
-export function loadImage(url,{width,height,errorMessage=`Não foi possível carregar a imagem: ${url}`,timeoutMs=20000,representation='bitmap'}={}) {
+/** @param {string} url @param {{width?: number, height?: number, errorMessage?: string, timeoutMs?: number, representation?: string}} [options] */
+export function loadImage(url,{width=0,height=0,errorMessage=`Não foi possível carregar a imagem: ${url}`,timeoutMs=20000,representation='bitmap'}={}) {
  return new Promise((resolve,reject)=>{
   const image=new Image();let settled=false;
   const finish=(error,asset)=>{

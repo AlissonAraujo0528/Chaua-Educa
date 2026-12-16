@@ -30,7 +30,8 @@ const name=process.env.REFINEMENT_BROWSER||'chromium',expectedVersion=require('.
    await page.locator('#result-dialog').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#result-score').textContent==='321');
    for(const selector of ['#restart-button','#result-ranking','#result-missions','#result-dialog .back-home'])await target(selector);
    const summary=async()=>page.locator('.result-overview').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom};});const before=await summary();assert.ok(before.top>=0&&before.bottom<=height);
-   await page.locator('#flight-learning summary').click();await page.locator('#result-dialog .panel-body').evaluate(e=>e.scrollTop=e.scrollHeight);
+   if(!(await page.locator('#flight-learning').evaluate(e=>e.open)))await page.locator('#flight-learning summary').click();
+   await page.locator('#result-dialog .panel-body').evaluate(e=>e.scrollTop=e.scrollHeight);
    const after=await summary();assert.ok(after.top>=0&&after.bottom<=height,'Overview must remain visible while reading recap');assert.equal(await page.locator('#result-score').textContent(),'321');
    await page.locator('#result-dialog').screenshot({path:`${out}/${name}-${width}x${height}-result.png`});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);await context.close();console.log('PASS THREE SCREENS',name,width,height);

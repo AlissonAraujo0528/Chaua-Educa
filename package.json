@@ -6,7 +6,9 @@
   "description": "Uma aventura educativa do papagaio-chauá pela Mata Atlântica.",
   "scripts": {
     "start": "python scripts/dev-server.py",
-    "build": "sass --no-source-map Chaua-Educa-main/scss/style.scss Chaua-Educa-main/css/style.css",
+    "build": "sass --no-source-map --style=compressed Chaua-Educa-main/scss/style.scss Chaua-Educa-main/css/style.css",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser-smoke.cjs",
     "test:quality": "node tests/browser-quality.cjs",
@@ -41,7 +43,11 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "playwright": "1.62.1",
-    "sass": "1.105.1"
+    "sass": "1.105.1",
+    "typescript": "^7.0.2"
   }
 }

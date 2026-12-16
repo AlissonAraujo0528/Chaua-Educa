@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ForensicRecorder,aggregateOperations,overlaps} from '../Chaua-Educa-main/js/perf-forensics.mjs';
-import {activeProbe,setActiveProbe} from '../Chaua-Educa-main/js/perf-hooks.mjs';
 import DB from '../Chaua-Educa-main/js/database.js';
 import {ENTRIES} from '../Chaua-Educa-main/js/collection.mjs';
 

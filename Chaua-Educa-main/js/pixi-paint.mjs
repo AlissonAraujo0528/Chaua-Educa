@@ -1,22 +1,6 @@
 import {BufferImageSource, GlProgram, Mesh, Shader, UniformGroup, Color, GraphicsPath, Texture} from './vendor/pixi/pixi-8.6.6.mjs';
 
-const GRADIENT_STYLES = new WeakMap();
 const GRADIENT_SIZE = 128;
-const GRADIENT_FINALIZER = typeof FinalizationRegistry === 'function'
-    ? new FinalizationRegistry(entry => {
-        if (!entry.destroyed) {
-            entry.destroyed = true;
-            entry.texture.destroy(true);
-        }
-    })
-    : null;
-
-function disposeGradientEntry(entry) {
-    if (!entry || entry.destroyed) return;
-    entry.destroyed = true;
-    GRADIENT_FINALIZER?.unregister(entry);
-    entry.texture.destroy(true);
-}
 
 export function parseGradientStops(stops) {
     return stops
@@ -177,6 +161,6 @@ export class WetFruitMesh extends Mesh {
         uniforms.uFruitRect[3]=height/texture.source.height;
         uniforms.uWetness=wetness;
         uniforms.uFrost=frost;
-        this.paintUniforms.update();
+        /** @type {any} */ (this.paintUniforms).update();
     }
 }
