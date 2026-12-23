@@ -123,10 +123,15 @@ async function begin(page, name = 'Guardião da mata') {
         }),true);
         await page.keyboard.down('Space');
         assert.equal(await model(page,g=>g.held),true);
-        const startFlight=await page.waitForFunction(async()=>{
+        const startFlight=await page.evaluate(async()=>{
             const {game}=await import('/js/script.js');
-            return game.state==='playing'?{state:game.state,held:game.held,vy:game.vy,y:game.y}:null;
-        },null,{timeout:20000,polling:16}).then(h=>h.jsonValue());
+            const deadline=performance.now()+20000;
+            while(game.state==='countdown'&&performance.now()<deadline){
+                await new Promise(r=>setTimeout(r,16));
+            }
+            return {state:game.state,held:game.held,vy:game.vy,y:game.y};
+        });
+        assert.equal(startFlight.state,'playing',JSON.stringify(startFlight));
         assert.equal(startFlight.held && startFlight.vy < 0,true,JSON.stringify(startFlight));
         await page.keyboard.up('Space');
         // Actual keyboard events, including release and glide.
