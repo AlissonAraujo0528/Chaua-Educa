@@ -12,7 +12,9 @@ const name=process.env.RELIABILITY_BROWSER||'chromium',root=process.env.GAME_URL
    assert.equal(await page.locator('#btnStart').isDisabled(),true);assert.equal(await page.locator('#start-training').isDisabled(),true);
    await page.evaluate(async()=>{const {default:DB}=await import('/js/database.js');DB.upsertPlayerScore('Ana',88);DB.unlock('Manga');});
    await page.screenshot({path:`${out}/${name}-${file.includes('snake')?'snake':file.includes('hawk')?'hawk':'forest'}-failure.png`});
-   blocked=false;await page.locator('#retry-assets').click();await page.locator('#start-training:not([disabled])').waitFor({timeout:25000});
+   blocked=false;await page.locator('#retry-assets').click();
+   try{await page.locator('#start-training:not([disabled])').waitFor({timeout:25000});}
+   catch(e){console.error('RELIABILITY RETRY CONTEXT',name,file,await page.evaluate(()=>({status:document.querySelector('#asset-status')?.textContent,retryHidden:document.querySelector('#retry-assets')?.hidden,retryDisabled:document.querySelector('#retry-assets')?.disabled})),{errors,requests});throw e;}
    assert.ok(requests>=2);assert.equal(await page.locator('#retry-assets').isHidden(),true);
    assert.deepEqual(await page.evaluate(async()=>{const {default:DB}=await import('/js/database.js');return {score:DB.get()[0].score_val,fruit:DB.unlocked().includes('Manga')};}),{score:88,fruit:true});
    await page.locator('#inputPlayer').fill('Ana');await page.locator('#btnStart').click();await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='playing');

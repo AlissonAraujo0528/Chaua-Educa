@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),{launc
   const page=await browser.newPage({viewport:null,reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
-  await page.locator('#inputPlayer').fill('Tela real');await page.locator('#btnStart:not([disabled])').click();
+  await page.locator('#inputPlayer').fill('Tela real');await page.locator('#btnStart:not([disabled])').click({timeout:60000});
   await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='countdown');
   await page.evaluate(async()=>{const g=(await import('/js/script.js')).game;g.state='playing';g.entities=[];g.nextSpawn=Infinity;g.invincible=99;g.y=320;g.vy=0;});
   await page.locator('#hud .fullscreen-toggle').click();

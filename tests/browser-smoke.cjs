@@ -113,6 +113,9 @@ async function begin(page, name = 'Guardião da mata') {
         await page.locator('#inputPlayer').fill('Guardião da mata');
         await page.locator('input[name=mode][value=aventura]').check();
         await page.locator('#btnStart').click();
+        await page.keyboard.down('Space');
+        assert.equal(await model(page,g=>g.state),'countdown');
+        assert.equal(await model(page,g=>g.held),true);
         // Repeated submits during countdown cannot reset the run or its identity.
         assert.equal(await page.evaluate(async()=>{
             const {game}=await import('/js/script.js');
@@ -120,9 +123,6 @@ async function begin(page, name = 'Guardião da mata') {
             for(let i=0;i<10;i++)document.querySelector('#start-form').dispatchEvent(new Event('submit',{cancelable:true}));
             return before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
         }),true);
-        await page.keyboard.down('Space');
-        assert.equal(await model(page,g=>g.state),'countdown');
-        assert.equal(await model(page,g=>g.held),true);
         await playing(page);
         assert.equal(await model(page,g=>g.held && g.vy < 0),true);
         await page.keyboard.up('Space');

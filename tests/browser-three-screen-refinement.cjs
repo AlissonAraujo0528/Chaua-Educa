@@ -41,7 +41,10 @@ const name=process.env.REFINEMENT_BROWSER||'chromium',expectedVersion=require('.
   const context=await browser.newContext({viewport:{width:393,height:727},hasTouch:true,isMobile:name!=='firefox',userAgent:'Mozilla/5.0 (Linux; Android 16; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Mobile Safari/537.36'}),page=await context.newPage();
   await page.addInitScript(()=>{Element.prototype.requestFullscreen=async()=>{};Object.defineProperty(screen,'orientation',{configurable:true,value:{lock:async()=>{}}});});
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});await page.locator('#inputPlayer').fill('Rotação');await page.locator('#btnStart:not([disabled])').click();
-  await page.waitForTimeout(120);await page.setViewportSize({width:844,height:390});await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='countdown');assert.equal(await page.locator('#pause-dialog').isVisible(),false,'Initial automatic rotation must not pause the launch');
+  await page.waitForTimeout(120);await page.setViewportSize({width:844,height:390});
+  try{await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='countdown');}
+  catch(e){console.error('ROTATION CONTEXT',name,await page.evaluate(()=>({state:document.querySelector('#app')?.dataset.state,pauseOpen:document.querySelector('#pause-dialog')?.open,inner:[innerWidth,innerHeight]})));throw e;}
+  assert.equal(await page.locator('#pause-dialog').isVisible(),false,'Initial automatic rotation must not pause the launch');
   await page.evaluate(async()=>{const g=(await import('./js/script.js')).game;g.state='playing';g.entities=[];g.nextSpawn=Infinity;g.invincible=99;});await page.setViewportSize({width:393,height:727});await page.locator('#pause-dialog').waitFor({state:'visible'});
   assert.match(await page.locator('#pause-message').textContent(),/orientação/);await context.close();console.log('PASS delayed launch rotation and safe in-flight rotation',name);
  }finally{await browser.close();}
