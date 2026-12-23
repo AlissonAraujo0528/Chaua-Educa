@@ -172,7 +172,7 @@ const flightCues = new FlightCues();
 const controlsSide=DB.readObject('chaua-controls-side','right');
 app.dataset.controlsSide=controlsSide==='left'?'left':'right';
 let warningSounds=DB.readObject('chaua-warning-sounds',true)!==false;
-let assetsReady = false, lastOrientation = null, openingFlight = false, launchLandscapeGraceUntil = 0;
+let assetsReady = false, lastOrientation = null, openingFlight = false, allowOpeningLandscape = false;
 let flightMissionIds = [];
 let flightLearning=createFlightLearning(),learningReturnFocus=null;
 {const saved=DB.readObject('chaua-sound',true);soundOn=typeof saved==='boolean'?saved:true;}
@@ -264,7 +264,8 @@ function resize() {
     renderer.resize();
     updateHomePreview();
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
-    const openingLandscape=game.state==='countdown'&&orientation==='landscape'&&performance.now()<launchLandscapeGraceUntil;
+    const openingLandscape=allowOpeningLandscape&&game.state==='countdown'&&orientation==='landscape';
+    if(openingLandscape||(game.state!=='countdown'&&allowOpeningLandscape))allowOpeningLandscape=false;
     if(!openingFlight && !openingLandscape && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
         pauseFlight('A tela mudou de orientação. Confira os controles e continue quando estiver pronto.');
     }
@@ -384,14 +385,14 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
     const mobile = isMobileFlightDevice(navigator, screen, matchMedia('(pointer: coarse)').matches);
     const wasFullscreen = document.fullscreenElement;
     const wasLandscape = innerWidth > innerHeight;
-    if(mobile && !wasLandscape)launchLandscapeGraceUntil=performance.now()+800;
+    if(mobile && !wasLandscape)allowOpeningLandscape=true;
     try {
         if(mobile){
             await requestFlightLandscape(app, document, screen);
             if(document.fullscreenElement!==wasFullscreen||(innerWidth>innerHeight)!==wasLandscape){
                 await settleOpeningViewport();
             }
-            if(!wasLandscape)launchLandscapeGraceUntil=performance.now()+1200;
+            if(!wasLandscape)allowOpeningLandscape=true;
             resize();
         }
     } finally {
@@ -483,7 +484,7 @@ for(const button of fullscreenButtons)button.addEventListener('click',async()=>{
         else if(mobileDevice&&game.state==='paused'){
             if(!await requestFlightLandscape(app,document,screen))throw new Error('Fullscreen indisponível');
             await settleOpeningViewport();
-            launchLandscapeGraceUntil=performance.now()+800;
+            allowOpeningLandscape=true;
             resize();
             if(innerHeight>innerWidth)$('#pause-message').textContent='Para jogar de lado, ative a rotação automática e vire o celular.';
         }else await app.requestFullscreen();

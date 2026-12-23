@@ -121,19 +121,21 @@ async function begin(page, name = 'Guardião da mata') {
             for(let i=0;i<10;i++)document.querySelector('#start-form').dispatchEvent(new Event('submit',{cancelable:true}));
             return before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
         }),true);
-        await page.keyboard.down('Space');
-        assert.equal(await model(page,g=>g.held),true);
         const startFlight=await page.evaluate(async()=>{
             const {game}=await import('/js/script.js');
+            window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+            const heldAtStart=game.held;
             const deadline=performance.now()+20000;
             while(game.state==='countdown'&&performance.now()<deadline){
                 await new Promise(r=>setTimeout(r,16));
             }
-            return {state:game.state,held:game.held,vy:game.vy,y:game.y};
+            const snap={heldAtStart,state:game.state,held:game.held,vy:game.vy,y:game.y};
+            window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
+            return snap;
         });
+        assert.equal(startFlight.heldAtStart,true,JSON.stringify(startFlight));
         assert.equal(startFlight.state,'playing',JSON.stringify(startFlight));
         assert.equal(startFlight.held && startFlight.vy < 0,true,JSON.stringify(startFlight));
-        await page.keyboard.up('Space');
         // Actual keyboard events, including release and glide.
         await page.keyboard.down('Space');
         assert.equal(await model(page,g=>g.held),true);
