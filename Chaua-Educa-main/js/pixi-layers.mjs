@@ -304,7 +304,18 @@ export class PixiTextureBank {
   const bw = Math.max(32, maxX - minX);
   const bh = Math.max(32, maxY);
   const variant = ((Math.trunc(strikeIndex) % 4) + 4) % 4;
-  const key = `bolt:${variant}:${bw}:${bh}`;
+  const sizeKey = `${bw}:${bh}`;
+  if (this._boltSizeKey && this._boltSizeKey !== sizeKey) {
+   for (const [k, oldTex] of this.baked.entries()) {
+    if (k.startsWith('bolt:') && !k.endsWith(`:${sizeKey}`)) {
+     this.release(oldTex);
+     oldTex.destroy(true);
+     this.baked.delete(k);
+    }
+   }
+  }
+  this._boltSizeKey = sizeKey;
+  const key = `bolt:${variant}:${sizeKey}`;
   const tex = this.bakeRenderTexture(key, bw, bh, (container) => {
    const g = new Graphics();
    g.translateTransform(-minX, 0);
@@ -512,7 +523,7 @@ export class PixiTextureBank {
   for (const tex of this.baked.values()) { this.release(tex); tex.destroy(true); }
   this.baked.clear();
   this.repeatTiles.clear();
-  this._lastBoltKey = null;
+  this._boltSizeKey = null;
  }
 
  destroy() {
@@ -665,6 +676,17 @@ export class SeasonalParallaxLayer {
   this.floorB.visible = false;
  }
 
+ _setupPlane(sp, img, y, width, h, tileScaleX, tileScaleY, tileX, tileY, alpha, tint) {
+  sp.visible = true;
+  sp.texture = this.textures.repeatX(img);
+  sp.position.set(0, y);
+  sp.setSize(width, h);
+  sp.tileScale.set(tileScaleX, tileScaleY);
+  sp.tilePosition.set(tileX, tileY);
+  sp.alpha = alpha;
+  sp.tint = tint;
+ }
+
  drawParallax(state, distance, width, height, mood = {}) {
   if (width <= 0 || height <= 0) {
    this.container.visible = false;
@@ -675,7 +697,10 @@ export class SeasonalParallaxLayer {
   const farFromImg = images.get(`parallax-${fromSeason}-far`);
   const midFromImg = images.get(`parallax-${fromSeason}-mid`);
   const floorFromImg = images.get(`parallax-${fromSeason}-floor`);
-  if (!farFromImg || !midFromImg || !floorFromImg) return false;
+  if (!farFromImg || !midFromImg || !floorFromImg) {
+   this.container.visible = false;
+   return false;
+  }
 
   const mix = Math.max(0, Math.min(1, state.mix ?? 1));
   const useTo = mix >= .998;
@@ -696,41 +721,30 @@ export class SeasonalParallaxLayer {
   const floorTint = mood.floorTint ?? 0xffffff;
   const scroll = Number.isFinite(distance) ? distance : 0;
 
-  const setupPlane = (sp, img, y, h, tileScaleX, tileScaleY, tileX, tileY, alpha, tint) => {
-   sp.visible = true;
-   sp.texture = this.textures.repeatX(img);
-   sp.position.set(0, y);
-   sp.setSize(width, h);
-   sp.tileScale.set(tileScaleX, tileScaleY);
-   sp.tilePosition.set(tileX, tileY);
-   sp.alpha = alpha;
-   sp.tint = tint;
-  };
-
   // Plane 0: distant sky & Serra mountains (cover-scaled symmetrically across portrait/desktop)
   const farScale = Math.max(width / farMain.naturalWidth, height / farMain.naturalHeight);
   const farOffY = (height - farMain.naturalHeight * farScale) * 0.35;
-  setupPlane(this.farA, farMain, 0, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, 1, farTint);
+  this._setupPlane(this.farA, farMain, 0, width, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, 1, farTint);
   if (crossfade && farToImg) {
-   setupPlane(this.farB, farToImg, 0, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, mix, farTint);
+   this._setupPlane(this.farB, farToImg, 0, width, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, mix, farTint);
   }
 
   // Plane 1: undulating seasonal canopy hill ridge anchored at bottom without distortion
   const midScale = Math.max((height * 0.56) / midMain.naturalHeight, width >= height ? width / 1280 : (height * 0.48) / midMain.naturalHeight);
   const midH = Math.ceil(midMain.naturalHeight * midScale);
   const midY = Math.round(height - midH);
-  setupPlane(this.midA, midMain, midY, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, 1, midTint);
+  this._setupPlane(this.midA, midMain, midY, width, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, 1, midTint);
   if (crossfade && midToImg) {
-   setupPlane(this.midB, midToImg, midY, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, mix, midTint);
+   this._setupPlane(this.midB, midToImg, midY, width, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, mix, midTint);
   }
 
   // Plane 2: foreground corridor-safe forest floor foliage strip
   const floorScale = Math.max((height * 0.19) / floorMain.naturalHeight, width >= height ? width / 1380 : (height * 0.16) / floorMain.naturalHeight);
   const floorH = Math.ceil(floorMain.naturalHeight * floorScale);
   const floorY = Math.round(height - floorH);
-  setupPlane(this.floorA, floorMain, floorY, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, 1, floorTint);
+  this._setupPlane(this.floorA, floorMain, floorY, width, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, 1, floorTint);
   if (crossfade && floorToImg) {
-   setupPlane(this.floorB, floorToImg, floorY, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, mix, floorTint);
+   this._setupPlane(this.floorB, floorToImg, floorY, width, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, mix, floorTint);
   }
   return activeKey;
  }
@@ -785,7 +799,6 @@ export class TreeSideView extends Container {
   super();
   this.bark = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
   this.cap = new Sprite();
-  this.winterCap = new Sprite();
   this.snowRevealGroup = new Container();
   this.snowOverlay = new Sprite();
   this.snowMask = new Graphics();
@@ -807,7 +820,6 @@ export class TreeSideView extends Container {
   this.addChild(
    this.bark,
    this.cap,
-   this.winterCap,
    this.snowRevealGroup,
    this.snowMask,
    this.wet,
@@ -827,7 +839,6 @@ export class TreeSideView extends Container {
   this.skew.set(0, 0);
   this.bark.visible = false;
   this.cap.visible = false;
-  this.winterCap.visible = false;
   this.snowRevealGroup.visible = false;
   this.snowMask.visible = false;
   this.wet.visible = false;

@@ -93,7 +93,6 @@ export function createActorPair(parent = null) {
 
 /** Renders a crossfading pair of frames from an atlas onto an actor sprite pair. */
 export function drawActorFrames(stage, pair, atlas, rectA, rectB, blend, destX, destY, destW, destH) {
- const item = stage.textures.entry(atlas);
  const useTwo = blend > 0.001 && blend < 0.999 && rectB;
  const primaryRect = (!useTwo && blend >= 0.5 && rectB) ? rectB : rectA;
  pair.base.texture = stage.textures.frame(atlas, primaryRect[0], primaryRect[1], primaryRect[2], primaryRect[3]);
@@ -103,7 +102,7 @@ export function drawActorFrames(stage, pair, atlas, rectA, rectB, blend, destX, 
  pair.base.tint = 0xffffff;
  if (useTwo) {
   pair.blend.visible = true;
-  pair.blend.texture = stage.textures.frame(item.full, rectB[0], rectB[1], rectB[2], rectB[3]);
+  pair.blend.texture = stage.textures.frame(atlas, rectB[0], rectB[1], rectB[2], rectB[3]);
   pair.blend.position.set(destX, destY);
   pair.blend.setSize(destW, destH);
   pair.blend.alpha = blend;
@@ -151,6 +150,8 @@ export function drawSpiralEye(g, ex, ey, r, t) {
  g.stroke({ color: '#152b17', width: Math.max(.65, r * .22) });
 }
 
+const starPointsScratch = [];
+
 export function drawOrbitingStars(g, hx, hy, size, t) {
  const rx = size * 0.32, ry = size * 0.12;
  const cx0 = hx, cy0 = hy - 6, rot = -0.14;
@@ -163,13 +164,13 @@ export function drawOrbitingStars(g, hx, hy, size, t) {
   const depth = Math.sin(phase);
   const s = (0.85 + depth * 0.3) * (size / 100);
   const starRot = t * 3.5 + i;
-  const pts = [];
+  starPointsScratch.length = 0;
   for (let j = 0; j < 10; j++) {
    const rad = (j % 2 === 0 ? 10 : 4.6) * s;
    const a = (j * Math.PI) / 5 - Math.PI / 2 + starRot;
-   pts.push(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
+   starPointsScratch.push(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
   }
-  g.poly(pts).fill(depth < -0.2 ? '#e5be00' : '#ffe44d').stroke({ color: '#8c6600', width: 1.5 });
+  g.poly(starPointsScratch).fill(depth < -0.2 ? '#e5be00' : '#ffe44d').stroke({ color: '#8c6600', width: 1.5 });
  }
 }
 
@@ -336,7 +337,7 @@ export function drawBirdLayer(stage, props, pair, holder, blinkHolder, blinkEye,
 
  if (won) {
   fxGfx.visible = true;
-  if (!(defeated || surprise) && stamina >= .28) fxGfx.clear();
+  if (!(defeated || surprise)) fxGfx.clear();
   const count = reduced ? 1 : 2;
   for (let i = 0; i < count; i++) {
    const phase = reduced ? 0.5 : (time * 1.5 + i * 0.5) % 1;

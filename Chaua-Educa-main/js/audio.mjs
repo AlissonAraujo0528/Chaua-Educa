@@ -140,6 +140,7 @@ export class ForestAudio {
     beginFlight() {
         this.stopThunder();
         this.lastThunderStrike=-1;
+        if(!this.thunderBuffer)this.thunderLoadFailed=false;
     }
     stopThunder() {
         const now=this.context?.currentTime??0;

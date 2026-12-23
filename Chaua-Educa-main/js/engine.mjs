@@ -1006,7 +1006,7 @@ export class Game {
             }
             this.entities.length=write;
         }
-        if (this.routes.size > 0) {
+        if ((deadEntities || this.entities.length === 0) && this.routes.size > 0) {
             for (const id of this.routes.keys()) {
                 let hasFruit = false;
                 for (let k = 0; k < this.entities.length; k++) {
