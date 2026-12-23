@@ -373,3 +373,42 @@ export function drawStageSnake(stage, sp, wood, reduced, snow, time, low, cold, 
   }
  }
 }
+
+/** Renders a degraded forest clearing on the floor and animates a sprouting sapling once seeded. */
+export function drawStageClearing(gfx, e, time, reduced) {
+ const w = e.width || 190;
+ const cx = e.x + w * 0.5;
+ const y = e.y;
+ gfx.clear();
+ // Warm exposed soil mound and darker base rim.
+ gfx.ellipse(cx, y + 18, w * 0.5, 22).fill({ color: 0x5c3d28, alpha: 0.92 });
+ gfx.ellipse(cx, y + 12, w * 0.44, 15).fill({ color: 0x8b6240, alpha: 0.88 });
+ gfx.ellipse(cx - w * 0.14, y + 9, w * 0.18, 6).fill({ color: 0xa47c56, alpha: 0.65 });
+ // Small weathered stump indicating a degraded clearing.
+ gfx.rect(cx - 12, y - 8, 24, 20).fill({ color: 0x4f3522, alpha: 0.95 });
+ gfx.ellipse(cx, y - 8, 12, 4).fill({ color: 0x9b7a54, alpha: 0.95 });
+ if (e.seeded) {
+  const p = Math.min(1, Math.max(0, e.sproutProgress ?? 0));
+  const ease = 1 - (1 - p) * (1 - p);
+  const stemH = 12 + ease * 36;
+  const topY = y - 8 - stemH;
+  gfx.moveTo(cx, y - 8).lineTo(cx, topY).stroke({ color: 0x4d8c3a, width: 4 });
+  const leafRx = 5 + ease * 11;
+  const leafRy = 3 + ease * 5;
+  gfx.ellipse(cx - leafRx * 0.85, topY + 6, leafRx, leafRy).fill({ color: 0x76c252, alpha: 0.96 });
+  gfx.ellipse(cx + leafRx * 0.85, topY + 10, leafRx * 0.92, leafRy * 0.92).fill({ color: 0x5ca844, alpha: 0.96 });
+  if (ease > 0.45) {
+   const topLeaf = (ease - 0.45) / 0.55;
+   gfx.ellipse(cx, topY - 4 * topLeaf, 6 * topLeaf + 3, 9 * topLeaf + 2).fill({ color: 0x9de06c, alpha: 0.96 });
+  }
+ } else {
+  // Subtle pulsing target glow hinting that a carried seed can be dropped here.
+  const pulse = reduced ? 0.45 : 0.35 + Math.sin(time * 3.5) * 0.16;
+  gfx.ellipse(cx, y + 6, w * 0.38, 14).stroke({ color: 0xffe48c, width: 2, alpha: pulse });
+  if (!reduced) {
+   const floatY = y - 28 + Math.sin(time * 4) * 4;
+   gfx.circle(cx, floatY, 4.5).fill({ color: 0xffe48c, alpha: 0.8 });
+  }
+ }
+}
+

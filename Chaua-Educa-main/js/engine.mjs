@@ -272,6 +272,9 @@ export class Game {
         this.distance = 0;
         this.score = 0;
         this.fruits = 0;
+        this.carryingSeed = 0;
+        this.dispersedSeeds = 0;
+        this.quietCount = 0;
         this.correct = 0;
         this.shield = false;
         this.feather = 0;
@@ -564,6 +567,7 @@ export class Game {
         const multiplier = this.scoreMultiplier;
         if(activeProbe)activeProbe.event('fruit:collect',{gameSeconds:Math.round(this.elapsed*100)/100,stage:this.stage,variety:entity.variety});
         this.fruits++;
+        this.carryingSeed = Math.min(3, this.carryingSeed + 1);
         this.addScore(3, multiplier, 'fruit');
         const route=this.routes.get(entity.route);
         if(route && !route.failed && !route.awarded) {
@@ -665,6 +669,20 @@ export class Game {
             this.sequence--; this.nextSpawn = .4; return;
         }
         if (!this.chapterEntry && n > 0 && n % (challenge?.quietEvery??6) === (challenge?.quietEvery??6)-1) {
+            this.quietCount++;
+            if (this.stage >= 1 && this.quietCount % 2 === 1) {
+                const self = /** @type {any} */ (this);
+                const clearingX = Math.max(this.width, self.viewWidth || this.width) + 40;
+                this.entities.push({
+                    id: this.nextId++,
+                    kind: 'clearing',
+                    x: clearingX,
+                    y: HEIGHT - 54,
+                    width: 190,
+                    seeded: false,
+                    sproutProgress: 0
+                });
+            }
             this.nextSpawn = 2.8;
             this.onEvent({ type: 'quiet' });
             return;
@@ -986,6 +1004,26 @@ export class Game {
                 }
                 if (this.state !== 'playing') break;
                 if (!e.scored && e.x + 85 < px - 20) { e.scored = true; if (!e.broken && !e.contacted) this.addScore(1); }
+            } else if (e.kind === 'clearing') {
+                if (e.seeded && e.sproutProgress < 1) {
+                    e.sproutProgress = Math.min(1, e.sproutProgress + dt * 1.1);
+                } else if (!e.seeded && this.carryingSeed > 0 && e.x <= px + 24 && e.x + e.width >= px - 24) {
+                    e.seeded = true;
+                    this.carryingSeed--;
+                    this.dispersedSeeds++;
+                    this.addScore(2, this.scoreMultiplier, 'route');
+                    this.onEvent({ type: 'seed-dispersed', total: this.dispersedSeeds, carrying: this.carryingSeed });
+                    if (!this.reducedMotion) {
+                        this.particle({
+                            x: px, y: this.y + 12,
+                            vx: -speed * 0.15, vy: 85,
+                            life: 0.9, maxLife: 0.9,
+                            color: '#c87a32', spark: true, seed: true, size: 7,
+                            rotation: 0, spin: 5
+                        });
+                        this.burst(e.x + e.width * 0.5, e.y - 6, '#9ed96f', 8);
+                    }
+                }
             } else if (!e.collected && Math.abs(e.x-px)<100 && Math.abs(e.y-this.y)<90 && pickupHitsPlayer(e,this._getPlayerBody(pose),this.elapsed,this.reducedMotion)) this.collect(e);
         }
         const minBound = (self.viewLeft !== undefined ? self.viewLeft : 0) - 260;

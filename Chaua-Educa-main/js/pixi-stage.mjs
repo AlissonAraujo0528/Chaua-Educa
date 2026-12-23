@@ -31,7 +31,7 @@ import {drawSnowfall, drawSnowContact, winterBreathSettings} from './winter-vfx.
 import {birdFoot, homePerchLayout, woodContactPosition} from './render.mjs';
 import {packRgb, drawBackdrop, drawLegacyProceduralForest as drawLegacyForestBackdrop, drawForestLifeLayer as drawStageForestLifeLayer} from './pixi-backdrop.mjs';
 import {colorInfo, positionTextPair, createTextPair, createActorPair, drawActorFrames as drawStageActorFrames, emitStageBreath, drawBirdLayer as drawStageBirdLayer, drawSpiralEye as drawBirdSpiralEye, drawOrbitingStars as drawBirdOrbitingStars, drawSweatDrops as drawBirdSweatDrops, ensureStagePortraitNodes, renderStagePortrait} from './pixi-bird.mjs';
-import {renderStageLivingSide, renderStageVariantSide, drawStageObstacle, drawStageSnake} from './pixi-obstacles.mjs';
+import {renderStageLivingSide, renderStageVariantSide, drawStageObstacle, drawStageSnake, drawStageClearing} from './pixi-obstacles.mjs';
 import {drawStagePickup} from './pixi-pickups.mjs';
 
 // Landing position measured on the illustrated branch.
@@ -184,6 +184,10 @@ export class PixiStage {
    return holder;
   }, 8);
 
+  this.clearingsContainer = new Container();
+  this.worldActorsInner.addChild(this.clearingsContainer);
+  this.clearingPool = new FixedNodePool(this.clearingsContainer, () => new Graphics(), 4);
+
   this.pickupsContainer = new Container();
   this.worldActorsInner.addChild(this.pickupsContainer);
   this.pickupGlowPool = new FixedNodePool(this.pickupsContainer, () => new Sprite(), 56);
@@ -313,6 +317,7 @@ export class PixiStage {
    this.treePairPool,
    this.snakePool,
    this.hawkPool,
+   this.clearingPool,
    this.pickupGlowPool,
    this.fruitSpritePool,
    this.wetFruitPool,
@@ -940,9 +945,11 @@ export class PixiStage {
   for (let i = 0; i < game.entities.length; i++) {
    const e = game.entities[i];
    if (e.kind === 'wood') continue;
-   const margin = e.kind === 'hawk' ? 180 : 100;
+   const margin = e.kind === 'hawk' ? 180 : e.kind === 'clearing' ? Math.max(220, e.width || 190) : 100;
    const drawSprite = options.drawOffscreenEntitiesForTest === true || !Number.isFinite(e.x) || (e.x >= visibleLeft - margin && e.x <= visibleRight + margin);
-   if (e.kind === 'hawk') {
+   if (e.kind === 'clearing') {
+    if (drawSprite) drawStageClearing(this.clearingPool.acquire(), e, sceneTime, reduced);
+   } else if (e.kind === 'hawk') {
     if (e.warning > 0 || (!e.harmless && e.x > game.x + 180)) {
      hasTrails = true;
      const path = new GraphicsPath();
