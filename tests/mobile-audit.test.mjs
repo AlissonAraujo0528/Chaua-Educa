@@ -66,12 +66,13 @@ test('all diagnostic overrides are separated from normal rendering and zero Canv
  const root=new URL('../',import.meta.url);
  const read=p=>readFileSync(new URL(p,root),'utf8');
  const stageSrc=read('Chaua-Educa-main/js/pixi-stage.mjs');
+ const obstaclesSrc=read('Chaua-Educa-main/js/pixi-obstacles.mjs');
  const tree=read('Chaua-Educa-main/js/tree-art.mjs');
  const season=read('Chaua-Educa-main/js/seasons.mjs');
  const weather=read('Chaua-Educa-main/js/weather.mjs');
  const winter=read('Chaua-Educa-main/js/winter-vfx.mjs');
  const probe=read('Chaua-Educa-main/js/perf-probe.mjs');
- assert.match(stageSrc,/PERF_AB_VARIANT !== 'snow-mask-off'/);
+ assert.match(stageSrc+obstaclesSrc,/PERF_AB_VARIANT !== 'snow-mask-off'/);
  assert.doesNotMatch(tree+season+weather+winter,/createArtSurface|getContext\(/);
  assert.match(probe,/diagnosticRevision:'flight-benchmark-2'/);
  assert.match(probe,/if\(forensics.deep\)\{forensics.startBrowserObservers\(\)/);
