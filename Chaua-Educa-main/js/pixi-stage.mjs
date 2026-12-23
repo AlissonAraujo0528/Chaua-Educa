@@ -102,7 +102,6 @@ export class PixiStage {
   };
 
   this._viewScratch = { x: 0, y: 0, w: 0, h: 0, scale: 1, worldLeft: 0, worldTop: 0, worldWidth: 960, worldHeight: 640, portrait: false };
-  this._trailsPath = new GraphicsPath();
   this._trailsDirty = false;
 
   this.setupLayers();
@@ -1187,17 +1186,15 @@ export class PixiStage {
     list.push(e);
    }
   }
-  const trailsPath = this._trailsPath;
   this.routesMap.forEach((fruit) => {
    if (fruit.length > 1) {
     if (fruit.length === 2) {
      if (fruit[0].x > fruit[1].x) { const tmp = fruit[0]; fruit[0] = fruit[1]; fruit[1] = tmp; }
     } else fruit.sort((a, b) => a.x - b.x);
     hasTrails = true;
-    trailsPath.instructions.length = 0;
-    trailsPath.moveTo(fruit[0].x, fruit[0].y);
-    for (let i = 1; i < fruit.length; i++) trailsPath.lineTo(fruit[i].x, fruit[i].y);
-    trailsGfx.path(dashPath(trailsPath, ROUTE_LINE_DASH))
+    const path = new GraphicsPath().moveTo(fruit[0].x, fruit[0].y);
+    for (let i = 1; i < fruit.length; i++) path.lineTo(fruit[i].x, fruit[i].y);
+    trailsGfx.path(dashPath(path, ROUTE_LINE_DASH))
      .stroke({ color: fruit[0].optional ? '#f4d77caa' : '#e9f3cf99', width: 2 });
    }
   });
@@ -1211,16 +1208,16 @@ export class PixiStage {
    if (e.kind === 'hawk') {
     if (e.warning > 0 || (!e.harmless && e.x > game.x + 180)) {
      hasTrails = true;
-     trailsPath.instructions.length = 0;
+     const path = new GraphicsPath();
      if (e.attackKind) {
       for (let k = 0; k <= 20; k++) {
        const xx = e.startX + (e.targetX - e.startX) * k / 20, yy = predictedHawkY(e, xx);
-       if (k === 0) trailsPath.moveTo(xx, yy); else trailsPath.lineTo(xx, yy);
+       if (k === 0) path.moveTo(xx, yy); else path.lineTo(xx, yy);
       }
      } else {
-      trailsPath.moveTo(e.targetX, e.targetY).lineTo(e.startX, e.startY);
+      path.moveTo(e.targetX, e.targetY).lineTo(e.startX, e.startY);
      }
-     trailsGfx.path(dashPath(trailsPath, HAWK_LINE_DASH))
+     trailsGfx.path(dashPath(path, HAWK_LINE_DASH))
       .stroke({ color: e.targetLocked ? '#a85b34aa' : '#755a45aa', width: 2 });
     }
     if (e.warning <= 0 && drawSprite) {
