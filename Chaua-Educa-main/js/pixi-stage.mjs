@@ -952,7 +952,7 @@ export class PixiStage {
    const margin = e.kind === 'hawk' ? 180 : e.kind === 'clearing' ? Math.max(220, e.width || 190) : 100;
    const drawSprite = options.drawOffscreenEntitiesForTest === true || !Number.isFinite(e.x) || (e.x >= visibleLeft - margin && e.x <= visibleRight + margin);
    if (e.kind === 'clearing') {
-    if (drawSprite) drawStageClearing(this, e, sceneTime, reduced, { snow, rain });
+    if (drawSprite) drawStageClearing(this, e, sceneTime, reduced, { snow, rain, groundY: view.worldTop + view.worldHeight - 4 });
    } else if (e.kind === 'hawk') {
     if (e.warning > 0 || (!e.harmless && e.x > game.x + 180)) {
      hasTrails = true;
