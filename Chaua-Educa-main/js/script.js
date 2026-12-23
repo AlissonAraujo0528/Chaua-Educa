@@ -391,6 +391,7 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
             if(document.fullscreenElement!==wasFullscreen||(innerWidth>innerHeight)!==wasLandscape){
                 await settleOpeningViewport();
             }
+            if(!wasLandscape)launchLandscapeGraceUntil=performance.now()+1200;
             resize();
         }
     } finally {

@@ -21,7 +21,7 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
   });
   const panel=page.locator('#chaua-qa-panel');
   await panel.locator('button').first().click();
-  await page.waitForTimeout(1900);
+  await page.waitForTimeout(3200);
   const pending=page.waitForEvent('download');
   await panel.locator('button').last().click();
   const download=await pending;

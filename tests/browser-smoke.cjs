@@ -17,7 +17,7 @@ async function model(page, callback) {
     }, callback.toString());
 }
 async function playing(page) {
-    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'playing', null, {timeout: 8000});
+    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'playing', null, {timeout: 20000});
 }
 async function begin(page, name = 'Guardião da mata') {
     await page.locator('#inputPlayer').fill(name);

@@ -14,10 +14,12 @@ export const STARTUP_ASSET_KEYS=Object.freeze([
 ]);
 export const images=new Map();
 
-export function loadCatalogAsset(key,representation='bitmap',errorLabel=`Não foi possível carregar ${key}`){
+let retryAttempt=0;
+export function loadCatalogAsset(key,representation='bitmap',errorLabel=`Não foi possível carregar ${key}`,retry=0){
  const {path,width,height,sha256}=ASSET_CATALOG[key];
  const url=new URL(path,import.meta.url);
  if(sha256)url.searchParams.set('v',sha256.slice(0,12));
+ if(retry>0)url.searchParams.set('retry',String(retry));
  return loadImage(url.href,{width,height,representation,errorMessage:`${errorLabel}: ${url}`});
 }
 
@@ -25,11 +27,12 @@ let pending;
 export function loadAssets(){
  if(typeof Image==='undefined')return Promise.resolve([]);
  if(pending)return pending;
+ const attempt=retryAttempt;
  pending=Promise.all(STARTUP_ASSET_KEYS.map(async key=>[
-  key,await loadCatalogAsset(key),
+  key,await loadCatalogAsset(key,'bitmap',`Não foi possível carregar ${key}`,attempt),
  ])).then(entries=>{
   for(const [key,image] of entries)images.set(key,image);
   return entries.map(([,image])=>image);
- }).catch(error=>{pending=null;throw error;});
+ }).catch(error=>{retryAttempt++;pending=null;throw error;});
  return pending;
 }
