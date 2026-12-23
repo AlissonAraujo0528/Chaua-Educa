@@ -186,6 +186,8 @@ export class PixiStage {
 
   this.clearingsContainer = new Container();
   this.worldActorsInner.addChild(this.clearingsContainer);
+  this.clearingSoilPool = new FixedNodePool(this.clearingsContainer, () => new Sprite(), 4);
+  this.clearingSaplingPool = new FixedNodePool(this.clearingsContainer, () => new Sprite(), 4);
   this.clearingPool = new FixedNodePool(this.clearingsContainer, () => new Graphics(), 4);
 
   this.pickupsContainer = new Container();
@@ -317,6 +319,8 @@ export class PixiStage {
    this.treePairPool,
    this.snakePool,
    this.hawkPool,
+   this.clearingSoilPool,
+   this.clearingSaplingPool,
    this.clearingPool,
    this.pickupGlowPool,
    this.fruitSpritePool,
@@ -948,7 +952,7 @@ export class PixiStage {
    const margin = e.kind === 'hawk' ? 180 : e.kind === 'clearing' ? Math.max(220, e.width || 190) : 100;
    const drawSprite = options.drawOffscreenEntitiesForTest === true || !Number.isFinite(e.x) || (e.x >= visibleLeft - margin && e.x <= visibleRight + margin);
    if (e.kind === 'clearing') {
-    if (drawSprite) drawStageClearing(this.clearingPool.acquire(), e, sceneTime, reduced, { snow, rain });
+    if (drawSprite) drawStageClearing(this, e, sceneTime, reduced, { snow, rain });
    } else if (e.kind === 'hawk') {
     if (e.warning > 0 || (!e.harmless && e.x > game.x + 180)) {
      hasTrails = true;
