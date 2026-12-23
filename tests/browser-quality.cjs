@@ -19,8 +19,11 @@ const {chromium}=require('playwright');
   await page.evaluate(async()=>{
    const {game}=await import('/js/script.js');const {Renderer}=await import('/js/render.mjs');const draw=Renderer.prototype.game;Renderer.prototype.game=function(...args){window.activeRenderer=this;return draw.apply(this,args);};game.startTutorial();game.state='playing';game.snapshot();window.stepQuality(1/60);
   });
-  const step=(pattern,count)=>page.evaluate(({pattern,count})=>{
-   for(let i=0;i<count;i++)window.stepQuality(pattern[i%pattern.length]);
+  const step=(pattern,count)=>page.evaluate(async({pattern,count})=>{
+   for(let i=0;i<count;i++){
+    window.stepQuality(pattern[i%pattern.length]);
+    if((i+1)%16===0)await new Promise(resolve=>setTimeout(resolve,0));
+   }
   },{pattern,count});
   const state=()=>page.evaluate(async()=>({
    state:(await import('/js/script.js')).game.state,

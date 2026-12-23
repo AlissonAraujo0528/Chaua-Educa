@@ -276,12 +276,12 @@ export function drawBackdrop(stage, time, offset = 0, stageIndex = 0, home = fal
   stage.homeDesktopWash.visible = true;
   stage.homeDesktopWash.texture = stage.textures.linearGradient(
    'home-wash',
-   [[0, '#f1f2daef'], [.58, '#f0f1d9c4'], [1, '#e7edcb00']],
+   [[0, '#f1f2daef'], [.54, '#f0f1d9c4'], [.78, '#ebf0d454'], [1, '#e7edcb00']],
    128,
    false
   );
   stage.homeDesktopWash.position.set(0, 0);
-  stage.homeDesktopWash.setSize(w * .62, h);
+  stage.homeDesktopWash.setSize(w * .66, h);
   stage.homeMobileWashRect.visible = false;
   stage.homeMobileWashGrad.visible = false;
  }
