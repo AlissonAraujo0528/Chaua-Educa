@@ -74,26 +74,28 @@ async function pixels(browser){
   assert.ok(summary.transitionSamples>0,'crossfade background mix must differ from steady stage');
   assert.ok(summary.opaqueCount>0,'background must render opaque pixels');
   // Resize and quality changes must keep GPU textures bounded without leaking scene graph nodes.
+  const baseline=summary.textures;
+  assert.ok(baseline<80,`unexpectedly high baseline texture count: ${baseline}`);
   for(let cycle=0;cycle<10;cycle++){
    const vp=cycle%2?{width:390,height:844}:{width:1000,height:700};
    await page.setViewportSize(vp);
-   const healthy=await page.evaluate(()=>{
+   const healthy=await page.evaluate((limit)=>{
     const {renderer:r,stage,drawBg}=window.backgroundTest;
     r.resize();
     drawBg(44,9000,2,false,false,1);
     const count=stage.textures.sources.size+stage.textures.gradients.size+stage.textures.baked.size;
-    return r.canvas.width>0&&count<64&&stage.lastFrameChildEdits===0;
-   });
+    return r.canvas.width>0&&count<=limit&&stage.lastFrameChildEdits===0;
+   },baseline);
    assert.equal(healthy,true,`resize cycle ${cycle} leaked nodes or textures`);
   }
-  assert.equal(await page.evaluate(()=>{
+  assert.equal(await page.evaluate((limit)=>{
    const {renderer:r,stage,drawBg}=window.backgroundTest;
    r.setQuality('low');drawBg(44,9000,2,false,false,1);
    const lowW=r.canvas.width;
    r.setQuality('high');drawBg(44,9000,2,false,false,1);
    const count=stage.textures.sources.size+stage.textures.gradients.size+stage.textures.baked.size;
-   return r.canvas.width>lowW&&stage.lastFrameChildEdits===0&&count<64;
-  }),true,'quality toggle must restore backing size cleanly without child edits');
+   return r.canvas.width>lowW&&stage.lastFrameChildEdits===0&&count<=limit;
+  },baseline),true,'quality toggle must restore backing size cleanly without child edits');
   await page.screenshot({path:path.join(out,'scene-'+summaries.length+'.png')});
   assert.deepEqual(errors,[]);summaries.push({viewport,...summary});await page.close();
  }
