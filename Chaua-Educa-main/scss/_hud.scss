@@ -185,13 +185,20 @@
   box-shadow: 0 4px 12px rgba(10, 24, 16, 0.28);
   font-size: 11px;
   color: #fffbe7;
-  transition: padding .28s ease, gap .28s ease, opacity .28s ease;
 }
 
 .flight-help > span:first-child {
-  transition: opacity .35s ease, max-height .35s ease;
   max-height: 28px;
   overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flight-help {
+    transition: padding .28s ease, gap .28s ease, opacity .28s ease;
+  }
+  .flight-help > span:first-child {
+    transition: opacity .35s ease, max-height .35s ease;
+  }
 }
 
 .flight-help.hint-quiet {

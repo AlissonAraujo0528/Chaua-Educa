@@ -493,6 +493,11 @@ export class PixiStage {
   this.textures.pepperTexture();
   this.textures.pepperTrailTexture();
   this.textures.woodFractureSheet();
+  this.textures.radialGradient(
+   'flight-vignette',
+   [[0, 'rgba(10, 26, 18, 0)'], [0.62, 'rgba(10, 26, 18, 0.04)'], [1, 'rgba(10, 26, 18, 0.72)']],
+   128, 0.25
+  );
   for (const art of [actionSheets.get('hawk-strike'), actionSheets.get('parrot-bite'), images.get('flock-refuge'), images.get('refuge-foliage')]) {
    if (art) this.gpu.texture?.bind(this.textures.entry(art).full);
   }
@@ -1489,13 +1494,19 @@ export class PixiStage {
  }
 
  drawSnake(sp, wood, reduced, snow, time, low, cold, animalWeather, trunkLean = 0) {
-  if (!isSnakeA2Ready()) { sp.visible = false; return; }
+  if (!isSnakeA2Ready()) {
+   if (!this._warnedSnake) { this._warnedSnake = true; console.warn('Cobra A2 ainda não carregada.'); }
+   sp.visible = false; return;
+  }
   const s = wood.snake, place = snakePlacement(wood);
   const pose = snakeA2Pose(s, reduced, this.snakePoseScratch);
   if (!pose) { sp.visible = false; return; }
   const factor = place.factor * snakeA2ArtScale(pose);
   const image = snakeA2Images.get(pose.key);
-  if (!image) { sp.visible = false; return; }
+  if (!image) {
+   if (!this._warnedSnakeKey) { this._warnedSnakeKey = true; console.warn(`Sprite A2 ausente: ${pose.key}`); }
+   sp.visible = false; return;
+  }
   const { cell, anchorX, anchorY } = SNAKE_A2_GRID;
   const [sx, sy] = SNAKE_SHEET_DEFS[pose.key].frames[pose.frame].rect;
   const flip = snakeA2NeedsMirror(pose);
@@ -1656,7 +1667,10 @@ export class PixiStage {
   if (e.kind === 'fruit') {
    const food = FOODS[e.variety];
    const atlas = images.get('runtime-foods-0');
-   if (!food || !atlas) { glow.visible = false; return; }
+   if (!food || !atlas) {
+    if (!this._warnedFood) { this._warnedFood = true; console.warn('Required food atlas is unavailable'); }
+    glow.visible = false; return;
+   }
    glow.texture = this.textures.radialGradient('fruit-glow', [[0, '#ffffffaa'], [0.5, '#f4d87c44'], [1, '#ffffff00']], 128, 4 / 28);
    glow.position.set(e.x - 28 * pulse, e.y + (float - 28) * pulse);
    glow.setSize(56 * pulse, 56 * pulse);

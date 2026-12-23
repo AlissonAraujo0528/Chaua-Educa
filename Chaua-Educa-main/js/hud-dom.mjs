@@ -90,7 +90,9 @@ export function createHudDom($) {
         hudAttribute('#progress-track', 'aria-label', game.tutorial ? 'Etapas do treino' : 'Caminho até o abrigo');
         hudValue('#energy', game.stamina);
         hudClass('.energy', 'low', game.stamina < 0.22);
-        hudClass('.flight-help', 'hint-quiet', !game.tutorial && game.elapsed > 5);
+        const hideHint = !game.tutorial && game.elapsed > 5;
+        hudClass('.flight-help', 'hint-quiet', hideHint);
+        if (hud('.flight-help > span:first-child')) hudAttribute('.flight-help > span:first-child', 'aria-hidden', hideHint);
         hudClass('#shield-status', 'active', game.shield);
         hudText('#shield-status span', game.shield ? 'Escudo pronto' : 'Sem escudo');
         hudClass('#feather-status', 'golden', game.feather > 0);

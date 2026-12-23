@@ -563,7 +563,7 @@ $('#continue-chapter-result').addEventListener('click',()=>{
     if(checkpoint&&game.state==='ended')void launchFlight(false,checkpoint);
 });
 let resultOpenedAt=0;
-$('#restart-button').addEventListener('click', event => { if (event.detail === 0 && performance.now() - resultOpenedAt < 350) return; void launchFlight(); });
+$('#restart-button').addEventListener('click', event => { if (event.isTrusted && event.detail === 0 && performance.now() - resultOpenedAt < 350) return; void launchFlight(); });
 $('.brand').addEventListener('click', event => { event.preventDefault(); home(); });
 document.querySelectorAll('.back-home').forEach(button => button.addEventListener('click', home));
 function pauseFlight(message='Seu voo e seus poderes estão pausados.') {

@@ -28,6 +28,7 @@ export class ForestAudio {
         this.thunderBuffer=null;
         this.thunderLoading=null;
         this.thunderLoadFailed=false;
+        this.thunderAttempts=0;
         this.thunderVoices=new Set();
         this.fetchThunder=fetchThunder;
     }
@@ -116,6 +117,8 @@ export class ForestAudio {
     prewarmThunder() {
         if(!this.context||this.thunderBuffer||this.thunderLoadFailed)return this.thunderLoading;
         if(this.thunderLoading)return this.thunderLoading;
+        if(this.thunderAttempts>=3)return null;
+        this.thunderAttempts++;
         const context=this.context;
         const source=new URL('../sounds/thunder-real.mp3?v=85bcdea5970e',import.meta.url);
         this.thunderLoading=Promise.resolve()
@@ -133,6 +136,7 @@ export class ForestAudio {
             })
             .catch(()=>{
                 this.thunderLoadFailed=true;
+                this.thunderLoading=null;
                 return null;
             });
         return this.thunderLoading;
@@ -140,7 +144,7 @@ export class ForestAudio {
     beginFlight() {
         this.stopThunder();
         this.lastThunderStrike=-1;
-        if(!this.thunderBuffer)this.thunderLoadFailed=false;
+        if(!this.thunderBuffer&&this.thunderAttempts<3)this.thunderLoadFailed=false;
     }
     stopThunder() {
         const now=this.context?.currentTime??0;
