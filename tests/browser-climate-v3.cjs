@@ -30,7 +30,7 @@ fs.mkdirSync(OUT,{recursive:true});
       {kind:'wood',id:112,x:830,top:155,bottom:490,variant:'plain'}];
    },mode);
    for(const [name,progress,id] of [['spring',.10,0],['summer',.34,1],['autumn',.56,2],['winter',.84,3]]){
-    const data=await page.evaluate(async({progress,id})=>{
+    const data=await page.evaluate(async({progress})=>{
      const [{climateReferenceSeconds},{journeySeason},{journeyRain},{winterAmount}]=await Promise.all([
       import('/js/climate-progress.mjs'),import('/js/seasons.mjs'),
       import('/js/weather.mjs'),import('/js/living-motion.mjs')
@@ -42,13 +42,17 @@ fs.mkdirSync(OUT,{recursive:true});
      return {
       season,progress,score:game.score,distance:game.distance,
       rain:journeyRain(game),snow:winterAmount(game),
-      frames:stage.seasonalLayer.frames.length,width:renderer.w,height:renderer.h
+      parallaxPlanes:stage.parallaxLayer?.container?.visible
+       ?[stage.parallaxLayer.farA,stage.parallaxLayer.midA,stage.parallaxLayer.floorA].filter(p=>p.visible).length
+       :(stage.seasonalLayer.frames?.length||0),
+      backdrop:stage.backdropKind,width:renderer.w,height:renderer.h
      };
     },{progress,id});
     assert.equal(data.season.to,id,name+' season index mismatch');
     assert.equal(data.season.from,id,name+' scene not fully established');
     assert.equal(data.score,560);assert.equal(data.distance,28000);
-    assert.equal(data.frames,4,'seasonal atlas frames missing');
+    assert.equal(data.backdrop,'parallax','parallax backdrop not active');
+    assert.equal(data.parallaxPlanes,3,'parallax planes missing');
     assert.ok(data.width>0&&data.height>0,'empty canvas');
     if(name==='winter'){assert.equal(data.snow,1);assert.equal(data.rain,0)}
     if(name==='autumn')assert.ok(data.rain>.75);

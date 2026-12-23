@@ -20,9 +20,25 @@ export default class DB {
         for(const cached of key===null?[...this.memory.keys()]:[key])
             if(!this.unsavedKeys.has(cached))this.memory.delete(cached);
     }
-    static writeObject(key,value) {
-        this.memory.set(key,value);
-        try{this._writeJSON(key,value);return true;}catch{return false;}
+    static normalizePlayerName(player) {
+        return typeof player === 'string' ? player.trim() : '';
+    }
+    static findPlayerRow(rows, player) {
+        if (!Array.isArray(rows)) return null;
+        const name = this.normalizePlayerName(player);
+        if (!name) return null;
+        const exact = rows.find(r => r?.player === name);
+        if (exact) return exact;
+        const lower = name.toLowerCase();
+        return rows.find(r => typeof r?.player === 'string' && r.player.trim().toLowerCase() === lower) || null;
+    }
+    static safeWrite(key, value) {
+        this.memory.set(key, value);
+        try { this._writeJSON(key, value); return true; }
+        catch { this.setStorageAvailable(false); return false; }
+    }
+    static writeObject(key, value) {
+        return this.safeWrite(key, value);
     }
     // Keep persistence synchronous and reliable until profiling establishes
     // whether these calls cause actual stutters. Measure without recording data
@@ -75,9 +91,7 @@ export default class DB {
         // Versioned, non-destructive migration: retired discoveries remain in
         // the original save, but cannot unlock a different new food or artwork.
         if(this.readObject('chaua-food-catalog-version',0)!==2){
-            this.memory.set('chaua-food-catalog-version',2);
-            try{this._writeJSON('chaua-food-catalog-version',2);}
-            catch{this.storageAvailable=false;}
+            this.safeWrite('chaua-food-catalog-version',2);
         }
         return [...new Set([...(Array.isArray(old?.unlocked) ? old.unlocked : []), ...(Array.isArray(current) ? current : [])].filter(id => FOOD_IDS.has(id)))];
     }
@@ -88,9 +102,7 @@ export default class DB {
         if(Array.isArray(stored)&&stored.includes(id))return;
         if(!FOOD_IDS.has(id))return;
         const data = [...new Set([...(Array.isArray(stored)?stored:[]),...this.unlocked(), id])];
-        this.memory.set('chaua-floresta-collection',data);
-        try { this._writeJSON('chaua-floresta-collection',data); }
-        catch { this.storageAvailable = false; }
+        this.safeWrite('chaua-floresta-collection',data);
     }
 
     static discoveredEntries() {
@@ -105,86 +117,74 @@ export default class DB {
         const stored=this.readObject('chaua-nature-discoveries',[]);
         if(Array.isArray(stored)&&valid.every(id=>stored.includes(id)))return;
         const data=[...new Set([...this.discoveredEntries(),...valid])];
-        this.memory.set('chaua-nature-discoveries',data);
-        try { this._writeJSON('chaua-nature-discoveries',data); }
-        catch { this.storageAvailable=false; }
+        this.safeWrite('chaua-nature-discoveries',data);
     }
 
     static tutorialCompleted(){return this.readObject('chaua-tutorial-v1',false)===true;}
     static completeTutorial(){
-        this.memory.set('chaua-tutorial-v1',true);
-        try {this._writeJSON('chaua-tutorial-v1',true);}
-        catch {this.storageAvailable=false;}
+        this.safeWrite('chaua-tutorial-v1',true);
     }
 
     static missionProgress(player) {
         const stored=this.readObject('chaua-missions-v1',[]);
-        const row=Array.isArray(stored)?stored.find(r=>r?.player===(typeof player==='string'?player.trim():'')):null;
+        const row=this.findPlayerRow(stored,player);
         return normalizeProgress(row?.progress);
     }
 
     static advanceMissions(player,event) {
-        const name=typeof player==='string'?player.trim():'';
+        const name=this.normalizePlayerName(player);
         if(name.length<3 || name.length>24)return normalizeProgress(null);
         const previous=this.missionProgress(name);
         const progress=advanceProgress(previous,event);
         if(JSON.stringify(previous)===JSON.stringify(progress))return progress;
-        const stored=this.readObject('chaua-missions-v1',[]);
-        const records=(Array.isArray(stored)?stored:[]).filter(r=>r && typeof r.player==='string' && r.player!==name);
+        const stored=this.readObject('chaua-missions-v1',[]),lower=name.toLowerCase();
+        const records=(Array.isArray(stored)?stored:[]).filter(r=>r && typeof r.player==='string' && r.player.trim().toLowerCase()!==lower);
         records.push({player:name,progress});
-        this.memory.set('chaua-missions-v1',records);
-        try {this._writeJSON('chaua-missions-v1',records);}
-        catch {this.storageAvailable=false;}
+        this.safeWrite('chaua-missions-v1',records);
         return progress;
     }
 
     static reviewTopics(player) {
         const records = this.readObject('chaua-discoveries', []);
-        const row = Array.isArray(records) ? records.find(r=>r?.player===player) : null;
+        const row = this.findPlayerRow(records, player);
         return Array.isArray(row?.mistakes) ? row.mistakes.filter(id=>typeof id==='string') : [];
     }
 
     static recordDiscovery(player, id, right) {
-        if (typeof player!=='string'||player.trim().length<3||player.trim().length>24||typeof id!=='string')return;
-        player=player.trim();
-        const stored = this.readObject('chaua-discoveries', []);
-        const records = Array.isArray(stored) ? stored.filter(r=>r && typeof r.player==='string' && r.player!==player) : [];
-        const mistakes = this.reviewTopics(player).filter(topic=>topic!==id);
+        const name = this.normalizePlayerName(player);
+        if (name.length < 3 || name.length > 24 || typeof id !== 'string') return;
+        const stored = this.readObject('chaua-discoveries', []), lower = name.toLowerCase();
+        const records = Array.isArray(stored) ? stored.filter(r => r && typeof r.player === 'string' && r.player.trim().toLowerCase() !== lower) : [];
+        const mistakes = this.reviewTopics(name).filter(topic => topic !== id);
         if (!right) mistakes.push(id);
-        records.push({player,mistakes});
-        this.memory.set('chaua-discoveries',records);
-        try { this._writeJSON('chaua-discoveries',records); }
-        catch { this.storageAvailable=false; }
+        records.push({player: name, mistakes});
+        this.safeWrite('chaua-discoveries', records);
     }
 
     static chapterCheckpoint(player){
         const rows=this.readObject(CHECKPOINT_KEY,[]);
-        return normalizeCheckpoint((Array.isArray(rows)?rows:[]).find(r=>r?.player===(typeof player==='string'?player.trim():''))?.checkpoint);
+        return normalizeCheckpoint(this.findPlayerRow(rows,player)?.checkpoint);
     }
     static saveChapterCheckpoint(player,value){
-        if(typeof player!=='string'||player.trim().length<3)return;
-        player=player.trim();
-        if(player.length>24)return;
-        const checkpoint=normalizeCheckpoint(value);
+        const name=this.normalizePlayerName(player);
+        if(name.length<3||name.length>24)return;
+        const checkpoint=normalizeCheckpoint(value),lower=name.toLowerCase();
         const stored=this.readObject(CHECKPOINT_KEY,[]);
-        const rows=(Array.isArray(stored)?stored:[]).filter(r=>r&&typeof r.player==='string'&&r.player!==player);
-        if(checkpoint)rows.push({player,checkpoint});
-        this.memory.set(CHECKPOINT_KEY,rows);
-        try{this._writeJSON(CHECKPOINT_KEY,rows);}catch{this.storageAvailable=false;}
+        const rows=(Array.isArray(stored)?stored:[]).filter(r=>r&&typeof r.player==='string'&&r.player.trim().toLowerCase()!==lower);
+        if(checkpoint)rows.push({player:name,checkpoint});
+        this.safeWrite(CHECKPOINT_KEY,rows);
     }
 
     static upsertPlayerScore(playerName, score, mode = 'aventura') {
-        if(typeof playerName!=='string'||playerName.trim().length<3||playerName.trim().length>24||!Number.isSafeInteger(score)||score<0||!['aventura','tranquilo'].includes(mode))return false;
-        playerName=playerName.trim();
+        const name = this.normalizePlayerName(playerName);
+        if(name.length<3||name.length>24||!Number.isSafeInteger(score)||score<0||!['aventura','tranquilo'].includes(mode))return false;
         const data = this.get();
-        const previous = data.find(p => p.playerName === playerName && p.mode === mode);
+        const previous = data.find(p => p.playerName === name && p.mode === mode);
         const record = !previous || score > previous.score_val;
         if (previous) previous.score_val = Math.max(previous.score_val, score);
-        else data.push({ playerName, score_val: score, mode });
+        else data.push({ playerName: name, score_val: score, mode });
         data.sort((a, b) => b.score_val - a.score_val);
-        this.memory.set(this.dbName, data);
-        try { this._writeJSON(this.dbName,data); }
-        catch { this.storageAvailable = false; }
+        this.safeWrite(this.dbName, data);
         return record;
     }
 }

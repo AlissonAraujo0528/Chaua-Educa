@@ -1,7 +1,7 @@
 // Loaded on request. No automatic upload, persistent storage or detailed profiler.
 import {BetaSession} from './beta-session.mjs';
 export function mountBeta({game,quality,renderer,onStart,openDialog,instrumented=()=>false}){
- const $=s=>document.querySelector(s),dialog=$('#beta-dialog');let session=null;
+ const $=/** @returns {any} */ s=>document.querySelector(s),dialog=$('#beta-dialog');let session=null;
  const field=id=>$('#beta-'+id).value;
  const entries=[...document.querySelectorAll('.beta-entry')];
  function update(){
@@ -25,7 +25,7 @@ export function mountBeta({game,quality,renderer,onStart,openDialog,instrumented
  $('#beta-download').addEventListener('click',()=>{
   if(!session)return;
   session.stop();const report=session.report(feedback());
-  const nav=performance.getEntriesByType('navigation')[0];
+  const nav=/** @type {any} */ (performance.getEntriesByType('navigation')[0]);
   report.navigation=nav?{domReadyMs:nav.domContentLoadedEventEnd>0?Math.round(nav.domContentLoadedEventEnd):null,loadMs:nav.loadEventEnd>0?Math.round(nav.loadEventEnd):null,scope:'Navigation timing, independent of when the session was started; not asset-ready time'}:null;
   try{
   const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));

@@ -14,7 +14,7 @@ export function playerFlightPlacement({x=0,y=0,angle=0,time=0,wing=0,flapImpulse
  return {x,y:ry,angle:ra};
 }
 export function hawkPresentation(e,time=0,reduced=false,target=null){
- const action=hawkAction(e,time,reduced)??(reduced&&hawkUsesActionArt(e)?{sheet:e.retreat?'hawk-stunned':'hawk-flight',frame:e.retreat?2:0}:null);
+ const action=/** @type {any} */ (hawkAction(e,time,reduced))??(reduced&&hawkUsesActionArt(e)?{sheet:e.retreat?'hawk-stunned':'hawk-flight',frame:e.retreat?2:0}:null);
  let offsetY=0,angle=0;
  if(!reduced&&!(e.warning>0)&&!e.retreat){
   if(e.dive){

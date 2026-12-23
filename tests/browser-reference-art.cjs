@@ -4,12 +4,15 @@ const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 (async()=>{
  const browser=await launchChromium();
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
+  let page=await browser.newPage({viewport:{width:1440,height:960}});const errors=[];
   const out='test-results/reference-art';fs.mkdirSync(out,{recursive:true});
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
   await page.locator('#start-training:not([disabled])').waitFor();
   await page.screenshot({path:path.join(out,'inicio.png')});
+  await page.close();
+  page=await browser.newPage({viewport:{width:1440,height:960}});
+  page.on('pageerror',e=>errors.push(e.message));
   await installWebglHarness(page);
   await page.route(/\/js\/script\.js(?:\?.*)?$/,r=>r.fulfill({contentType:'text/javascript',body:''}));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});

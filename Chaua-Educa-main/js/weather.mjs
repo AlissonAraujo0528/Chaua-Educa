@@ -155,7 +155,6 @@ const RAIN_BANDS_FG_LOW = Object.freeze([{depth:1,count:10}]);
 const RAIN_BANDS_FG_NORM = Object.freeze([{depth:1,count:38}]);
 const RAIN_BANDS_BG_LOW = Object.freeze([{depth:.40,count:18},{depth:.73,count:28}]);
 const RAIN_BANDS_BG_NORM = Object.freeze([{depth:.40,count:68},{depth:.73,count:104}]);
-const rainDropSheets = new Map();
 const RAIN_DROP_SCALE = 2;
 const RAIN_BAND_SPECS = Object.freeze([
  {foreground:false,depth:.40},

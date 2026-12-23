@@ -6,7 +6,7 @@ const name=process.env.RELIABILITY_BROWSER||'chromium',root=process.env.GAME_URL
  try{
   for(const file of ['assets/v3/forest.webp','public/hawk/fly/flight.webp','public/snake/attack/high.webp']){
    const context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let blocked=true,requests=0;
-   await page.route('**/'+file,r=>{requests++;return blocked?r.abort('failed'):r.continue();});
+   await page.route('**/'+file+'*',r=>{requests++;return blocked?r.abort('failed'):r.continue();});
    await page.goto(root,{waitUntil:'networkidle'});await page.locator('#retry-assets:not([hidden])').waitFor();
    assert.equal(await page.locator('#btnStart').isDisabled(),true);assert.equal(await page.locator('#start-training').isDisabled(),true);
    await page.evaluate(async()=>{const {default:DB}=await import('/js/database.js');DB.upsertPlayerScore('Ana',88);DB.unlock('Manga');});

@@ -4,24 +4,29 @@ import {drawSnowfall} from './winter-vfx.mjs';
 
 const wrap=(value,span)=>((value%span)+span)%span;
 
-export function journeySeason(game) {
+const SEASON_SCRATCH={from:0,to:0,mix:1};
+function fixedSeason(index,out){
+ if(out){out.from=index;out.to=index;out.mix=1;return out;}
+ return {from:index,to:index,mix:1};
+}
+export function journeySeason(game,out=null) {
  const wm = getWeatherMode();
- if (wm === 'spring') return {from: 0, to: 0, mix: 1};
- if (wm === 'autumn') return {from: 2, to: 2, mix: 1};
- if (wm === 'winter') return {from: 3, to: 3, mix: 1};
- if (wm === 'summer') return {from: 1, to: 1, mix: 1};
+ if (wm === 'spring') return fixedSeason(0,out);
+ if (wm === 'autumn') return fixedSeason(2,out);
+ if (wm === 'winter') return fixedSeason(3,out);
+ if (wm === 'summer') return fixedSeason(1,out);
 
  // A single calibrated clock determines every season. Do not accept the
  // historical world-distance argument: it selected an unrelated season order.
  if(!game || typeof game!=='object')
   throw new TypeError('journeySeason requires the current Game flight state');
- if(game.tutorial)return {from:0,to:0,mix:1};
- return seasonFromFlight(game);
+ if(game.tutorial)return fixedSeason(0,out);
+ return seasonFromFlight(game,out);
 }
 
 export function drawSeasonParticles(c,atlas,w,h,time,game,reduced,low,wind=0,motion=null){
  if(reduced)return;
- const state=journeySeason(game);
+ const state=journeySeason(game,SEASON_SCRATCH);
  const wFrom=1-state.mix,wTo=state.mix;
  const weight3=(state.from===3?wFrom:0)+(state.to===3?wTo:0);
  const driftOffset=game.distance||0;
@@ -43,13 +48,13 @@ export function drawSeasonParticles(c,atlas,w,h,time,game,reduced,low,wind=0,mot
  const w0=((state.from===0?wFrom:0)+(state.to===0?wTo:0))*(1-suppression);
  const w2=((state.from===2?wFrom:0)+(state.to===2?wTo:0))*(1-suppression*.85);
  if(w0>.004){
-  const count=low?1:3,layerAlpha=Math.min(0.92,w0*.85);
+  const count=low?3:7,layerAlpha=Math.min(0.92,w0*.85);
   for(let i=0;i<count;i++){
-   const size=32+(i%4)*4;
+   const size=30+(i%4)*4;
    const phase=i*2.1;
    const travel=time*(9+i%3*3)+driftOffset*.017+drift*8;
-   const x=w+48-((i*147.7+travel)%(w+96))+Math.sin(time*.72+phase)*16;
-   const y=((i*97.4+time*(16+i%4*5))%(h+80))-40;
+   const x=w+48-wrap(i*147.7+travel,w+96)+Math.sin(time*.72+phase)*16;
+   const y=wrap(i*97.4+time*(16+i%4*5),h+80)-40;
    const rot=Math.sin(time*.92+phase)*.68+wind*.16;
    const sxScale=.79+.21*Math.sin(time*1.3+phase);
    const frame=i%2;

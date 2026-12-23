@@ -132,7 +132,6 @@ test('desktop and portrait routes are flyable through the full progression', () 
         const game = new Game({width, random:()=>.5}); game.state='playing';
         let sawSnake=false, sawHawk=false;
         for (let i=0;i<600/STEP;i++) {
-            const nextWood=game.entities.find(e=>e.kind==='wood'&&e.x+100>game.x);
             const target=pilotTarget(game);
             if (game.y>target+20 && game.vy>0 && game.flapCooldown<=0) {game.press();game.release();}
             if (game.state==='quiz') {game.answer(game.question.answer);game.continueQuiz();}

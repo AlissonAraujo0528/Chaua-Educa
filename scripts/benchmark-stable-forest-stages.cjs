@@ -5,11 +5,6 @@ const fs=require('node:fs');
 const out='test-results/stable-stages';
 fs.mkdirSync(out,{recursive:true});
 const {chromium}=require('playwright');
-const summarize=values=>{
- const a=[...values].sort((x,y)=>x-y);
- return {frames:values.length,meanMs:values.reduce((s,v)=>s+v,0)/values.length,
-  p50Ms:a[Math.floor((a.length-1)*.5)],p95Ms:a[Math.floor((a.length-1)*.95)],maxMs:a[a.length-1]};
-};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{

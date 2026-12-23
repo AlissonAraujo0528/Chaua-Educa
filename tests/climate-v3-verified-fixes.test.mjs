@@ -1,4 +1,4 @@
-import {winterCapFrame,winterCapKey,winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
+import {winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,STEP} from '../Chaua-Educa-main/js/engine.mjs';
@@ -60,7 +60,6 @@ test('snow in variant trunks is painted on lower exposed cap once, not tiled alo
  const base={width:512,height:512,naturalWidth:512,naturalHeight:512};
  const snow={width:512,height:512,naturalWidth:512,naturalHeight:512};
  images.set('tree-variants',base);
- images.set(winterCapKey(winterCapFrame('special',15,0)[0]),snow);
  images.set(winterStageKey(15),snow);
  const pair=stage.treePairPool.acquire();
  stage.renderVariantSide(pair.lower,undefined,{x:400,y:190,upper:false,kind:'rot',snow:1});

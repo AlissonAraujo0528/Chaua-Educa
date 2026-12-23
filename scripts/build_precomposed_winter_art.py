@@ -103,7 +103,7 @@ def bake(base, snow, kind, level, arrival):
     if level >= 12:
         # Finish the transition to the existing full winter art, including
         # its antialiased edge pixels, before the final atlas takes over.
-        edge = np.maximum(edge, ((level-11)/4) ** 2)
+        edge = np.maximum(edge, (.06, .35, .94)[level - 12])
     mask = Image.fromarray(np.uint8(np.rint(edge*255)))
     if kind == "special":
         return Image.composite(snow, base, mask)
@@ -131,9 +131,8 @@ def pack_rows(rows):
 
 
 def save_webp(image, path):
-    # Preserve the authored silhouette exactly. High quality WebP keeps
-    # the color detail while making the production download practical.
-    image.save(path, quality=94, method=4, alpha_quality=100, exact=True)
+    # Preserve the authored silhouette bit-exactly while compressing RGB textures.
+    image.save(path, quality=88, method=6, alpha_quality=100, exact=False)
     assert rgba(path).getchannel("A").tobytes() == image.getchannel("A").tobytes()
 
 
@@ -151,22 +150,8 @@ def main():
 
     frames = {kind: [None] * LEVELS for kind in FAMILIES}
     pages = []
-    for start in range(1, LEVELS, PAGE_STAGES):
-        rows = []
-        for level in range(start, min(start + PAGE_STAGES, LEVELS)):
-            for kind in FAMILIES:
-                if baked[kind][level] is not None:
-                    rows.append((kind, level, baked[kind][level]))
-        page, coords = pack_rows(rows)
-        page_idx = len(pages)
-        for kind, level, boxes in coords:
-            frames[kind][level] = [[page_idx, x, y, w, h] for x, y, w, h in boxes]
-        name = f"winter-caps-{page_idx}.webp"
-        path = OUT / name
-        save_webp(page, path)
-        pages.append({"file": name, "width": page.width, "height": page.height,
-                      "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-        print(name, page.size, path.stat().st_size)
+    for old_page in OUT.glob("winter-caps-[0-9].webp"):
+        old_page.unlink()
 
     stage_frames = {kind: [None] * LEVELS for kind in FAMILIES}
     stage_pages = [None] * LEVELS

@@ -41,7 +41,7 @@ const url = process.env.PAGES_PREVIEW_URL ||
     version:GAME_VERSION,versionLabel:document.querySelector('#build-version').textContent,
     css:!!document.querySelector('link[rel="stylesheet"]')?.sheet,
     images:images.size,
-    seasonal:!!images.get('season-backgrounds')?.naturalWidth,
+    seasonal:!!(images.get('parallax-spring-far')?.naturalWidth&&images.get('parallax-winter-far')?.naturalWidth),
     requiredArt:['parrot-flight','parrot-impact','hawk-flight','hawk-stunned'].every(hasActionSheet),
     orientation:document.documentElement.className,
    };

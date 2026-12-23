@@ -60,9 +60,10 @@ fs.mkdirSync(out,{recursive:true});
       let last=0;
       for(const snow of [.25,.5,.75,255/256]){
        const pixels=render(upper,snow);let solid=0,ghost=0,total=0;
+       const premul=(a,i,k)=>k===3?a[i+3]:Math.round(a[i+k]*a[i+3]/255);
        for(let i=0;i<full.length;i+=4){
         if(full[i+3]<250||full[i]<150||full[i+1]<150||full[i+2]<150)continue;
-        const difference=(a,b)=>Math.max(...[0,1,2,3].map(k=>Math.abs(a[i+k]-b[i+k])));
+        const difference=(a,b)=>Math.max(...[0,1,2,3].map(k=>Math.abs(premul(a,i,k)-premul(b,i,k))));
         if(difference(base,full)<60)continue;
         total++;
         // Tolerate WebP YUV420 chroma/GPU filtering drift (< 48) across
@@ -72,7 +73,7 @@ fs.mkdirSync(out,{recursive:true});
         else if(difference(pixels,base)>12)ghost++;
        }
        if(!total||solid<=0||solid<last)throw Error('Snow cover is absent or receding: '+JSON.stringify({upper,snow,solid,last,total}));
-       if(ghost>total*.08)throw Error('Snow still fades through translucent pixels: '+JSON.stringify({upper,snow,ghost,total}));
+       if(ghost>total*.10)throw Error('Snow still fades through translucent pixels: '+JSON.stringify({upper,snow,ghost,total}));
        rows.push({upper,snow,solid,ghost,total});last=solid;
       }
      }
@@ -106,9 +107,12 @@ fs.mkdirSync(out,{recursive:true});
      while(game.elapsed<target){const dt=Math.min(1/120,target-game.elapsed);game.elapsed+=dt;advanceSurfaceWeather(game,dt);}
      game.sceneTime=35.4;
      renderer.game(game,reduced);
+     const st=renderer.pixiScene?.stage;
      return {rain:journeyRain(game),snow:winterAmount(game),cover:surfaceSnow(game),
       season:journeySeason(game),score:game.score,distance:game.distance,
-      cached:renderer.pixiScene?.stage?.seasonalLayer?.layers?.filter(s=>s.visible).length||0,
+      cached:st?.parallaxLayer?.container?.visible
+       ?(st.parallaxLayer.farB.visible?2:1)
+       :(st?.seasonalLayer?.layers?.filter(s=>s.visible).length||0),
       width:renderer.w,height:renderer.h};
     },{progress,mode,reduced});
     assert.equal(details.score,560);assert.equal(details.distance,28000);

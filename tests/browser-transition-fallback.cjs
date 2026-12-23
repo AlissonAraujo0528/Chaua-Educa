@@ -35,7 +35,7 @@ const {launchChromium,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
       stage.drawBackground(35,15000,stageIdx,false,false,mix);
       stage.finishFrame();
       const pixelAlpha=extractRGBA(1,1)[3];
-      const [base,overlay]=stage.seasonalLayer.layers;
+      const [base,overlay]=stage.parallaxLayer.container.visible?[stage.parallaxLayer.farA,stage.parallaxLayer.farB]:stage.seasonalLayer.layers;
       out.push({
        stageIdx,mix,readCalls,
        childEdits:stage.lastFrameChildEdits,

@@ -83,6 +83,8 @@ export class Renderer {
   this.cachedView = null;
   this.safeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   this.backdropKind = null;
+  this.homeMobileLayout = false;
+  this.homePreview = null;
   this.winterCapWarmupIndex = 0;
   this.winterStageStream=STREAM_WINTER_STAGES?new WinterStageStream():null;
   this.ready = null;

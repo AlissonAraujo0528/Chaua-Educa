@@ -27,7 +27,7 @@ async function harness({fail=false}={}){
  let requests=0;
  const fetcher=async url=>{
   requests++;
-  assert.ok(url.endsWith('/sounds/thunder-real.mp3?v=1.0.11-real-thunder'));
+  assert.ok(url.endsWith('/sounds/thunder-real.mp3?v=85bcdea5970e'));
   if(fail)throw Error('offline');
   return {ok:true,arrayBuffer:async()=>new Uint8Array([73,68,51]).buffer};
  };

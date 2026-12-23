@@ -1,7 +1,7 @@
 // Independent natural-history material. No gameplay atlas is used by the reader.
 export const JOURNAL_PHOTOS=Object.freeze({
- portrait:{src:'assets/journal/chaua-portrait.webp',alt:'Papagaio-chauá real, com testa avermelhada e plumagem verde, pousado em um viveiro.',page:'https://commons.wikimedia.org/wiki/File:Amazona_rhodocorytha_-RSCF-8a.jpg'},
- profile:{src:'assets/journal/chaua-profile.webp',alt:'Papagaio-chauá real visto de perfil, com a face azulada e o bico claro.',page:'https://commons.wikimedia.org/wiki/File:Amazona_rhodocorytha_-RSCF-4e.jpg'}
+ portrait:{src:'assets/journal/chaua-portrait.webp?v=dcf06c417de7',alt:'Papagaio-chauá real, com testa avermelhada e plumagem verde, pousado em um viveiro.',page:'https://commons.wikimedia.org/wiki/File:Amazona_rhodocorytha_-RSCF-8a.jpg'},
+ profile:{src:'assets/journal/chaua-profile.webp?v=26125cbdffa4',alt:'Papagaio-chauá real visto de perfil, com a face azulada e o bico claro.',page:'https://commons.wikimedia.org/wiki/File:Amazona_rhodocorytha_-RSCF-4e.jpg'}
 });
 export const PHOTO_CREDIT='Duncan Rawlinson · CC BY 2.0 · RSCF, EUA, 2007. Ave em cativeiro; fotografia ilustrativa da espécie. Redimensionada e convertida para WebP.';
 export const JOURNAL_FACTS=Object.freeze({

@@ -5,6 +5,15 @@ import {loadImage} from './image-loader.mjs';
 import {PixiStage} from './pixi-stage.mjs';
 
 let glyphAtlas;
+let activeRendererCount = 0;
+function clearBitmapFontCache(){
+ for(const key of ['ChauaNunito-bitmap','ChauaNunitoOutline-bitmap']){
+  if(!Cache.has(key))continue;
+  const font=Cache.get(key);
+  Cache.remove(key);
+  font?.destroy?.();
+ }
+}
 function registerBitmapFonts(atlasBitmap){
  if(Cache.has('ChauaNunito-bitmap')&&Cache.has('ChauaNunitoOutline-bitmap'))return;
  const options={resource:atlasBitmap,resolution:1,autoGenerateMipmaps:false,
@@ -12,7 +21,7 @@ function registerBitmapFonts(atlasBitmap){
  const source=atlasBitmap instanceof HTMLImageElement?new TextureSource(options):new ImageSource(options);
  if(atlasBitmap instanceof HTMLImageElement)source.uploadMethodId='image';
  const pageTexture=new Texture({source});
- for(const [fontName,yShift] of [['ChauaNunito',0],['ChauaNunitoOutline',80]]){
+ for(const [fontName,yShift] of /** @type {Array<[string, number]>} */ ([['ChauaNunito',0],['ChauaNunitoOutline',80]])){
   if(Cache.has(`${fontName}-bitmap`))continue;
   const font=new AbstractBitmapFont();
   font.fontFamily=fontName;
@@ -56,14 +65,15 @@ export async function createPixiRenderer(original, {background = true, quality =
  await loadGlyphAtlas();
  const gpu=new WebGLRenderer();
  let stage;
- try {
-  await gpu.init({canvas,width:original.width,height:original.height,antialias:quality!=='low',resolution:1,backgroundAlpha:background?1:0});
-  applyCustomBlendModes(gpu);
-  stage=new PixiStage(gpu);
- } catch(error) {
-  if(gpu.gl)gpu.destroy();
-  throw error;
- }
+  try {
+   await gpu.init({canvas,width:original.width,height:original.height,antialias:quality!=='low',resolution:1,backgroundAlpha:background?1:0});
+   applyCustomBlendModes(gpu);
+   stage=new PixiStage(gpu);
+   activeRendererCount++;
+  } catch(error) {
+   if(gpu.gl)gpu.destroy();
+   throw error;
+  }
  let contextLost=false;
  const handleLost=event=>{
   event.preventDefault();
@@ -73,6 +83,8 @@ export async function createPixiRenderer(original, {background = true, quality =
  const handleRestored=event=>{
   contextLost=false;
   applyCustomBlendModes(gpu);
+  clearBitmapFontCache();
+  if(glyphAtlas)registerBitmapFonts(glyphAtlas);
   stage.onContextRestored();
   onContextRestored?.(event);
  };
@@ -113,6 +125,8 @@ export async function createPixiRenderer(original, {background = true, quality =
    canvas.removeEventListener('webglcontextrestored',handleRestored);
    stage.dispose();
    gpu.destroy();
+   activeRendererCount=Math.max(0,activeRendererCount-1);
+   if(activeRendererCount===0)clearBitmapFontCache();
   }
  };
 }

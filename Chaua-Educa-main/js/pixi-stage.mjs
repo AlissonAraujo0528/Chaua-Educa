@@ -1,11 +1,10 @@
 // Dedicated native PixiJS v8 WebGL scene graph for home diorama and flight gameplay.
 // Layers, particle batches, obstacle trees, pickups, actors, popups and warnings reside in
 // persistent containers/pools so steady frames experience zero child additions or removals.
-import {BitmapText, Color, Container, Graphics, GraphicsPath, Matrix, MeshGeometry, RenderTexture, Sprite, Texture, unpremultiplyAlpha} from './vendor/pixi/pixi-8.6.6.mjs';
-import {FixedNodePool, ParticlePoolLayer, PixiTextureBank, SeasonalAtlasLayer, TreePairView, TreeSideView} from './pixi-layers.mjs';
-import {GLYPHS} from './pixi-glyphs.mjs';
+import {BitmapText, Container, Graphics, GraphicsPath, Matrix, MeshGeometry, Sprite, Texture, TilingSprite} from './vendor/pixi/pixi-8.6.6.mjs';
+import {FixedNodePool, ParticlePoolLayer, PixiTextureBank, SeasonalAtlasLayer, SeasonalParallaxLayer, TreePairView, TreeSideView} from './pixi-layers.mjs';
 import {dashPath, WetFruitMesh} from './pixi-paint.mjs';
-import {WIDTH, HEIGHT} from './engine.mjs';
+import {HEIGHT} from './engine.mjs';
 import {images} from './assets.mjs';
 import {activeProbe} from './perf-hooks.mjs';
 import {PERF_AB_VARIANT} from './perf-ab.mjs';
@@ -17,29 +16,28 @@ import {RUNTIME_ART} from './runtime-art-data.mjs';
 import {TREE_WIDTH} from './forest-geometry.mjs';
 import {FOODS} from './foods.mjs';
 import {actionSheets, ACTION_SHEET_DEFS} from './action-sheets.mjs';
-import {parrotAction, hawkStrikeFrame, hawkWindupPitch, ACTION_TIMINGS} from './action-states.mjs';
-import {playerFlightPlacement, hawkPresentation} from './actor-placement.mjs';
-import {birdAnimation, hawkAnimation, refugeLandingPose} from './animation.mjs';
+import {hawkStrikeFrame, hawkWindupPitch, ACTION_TIMINGS} from './action-states.mjs';
+import {hawkPresentation} from './actor-placement.mjs';
+import {hawkAnimation, refugeLandingPose} from './animation.mjs';
 import {ARRIVAL_SECONDS} from './journey.mjs';
 import {hawkAngle} from './collision.mjs';
 import {predictedHawkY} from './animals.mjs';
 import {HAWK_ART} from './hawk-geometry.mjs';
-import {summerSunAmount, treeBend, winterAmount} from './living-motion.mjs';
-import {impactPose} from './motion.mjs';
+import {treeBend, winterAmount} from './living-motion.mjs';
 import {pickupPose} from './pickup-geometry.mjs';
-import {journeySeason, drawSeasonParticles} from './seasons.mjs';
 import {SNAKE_SHEET_DEFS} from './asset-manifest.mjs';
 import {snakePlacement, snakeA2Pose, snakeA2ArtScale, snakeA2NeedsMirror, snakeA2HeadRect, SNAKE_A2_GRID, isSnakeA2Ready, snakeA2Images} from './snake-a2.mjs';
 import {surfaceSnow} from './surface-weather.mjs';
 import {TREE_CELL, TREE_CAP_Y, TREE_CORE_WIDTH, TREE_VARIANT_INDEX, TREE_SPLICES, resolveWinterCapArt, maybePrefetchFirstWinterStage, winterStageCacheMetrics} from './tree-art.mjs';
-import {advanceFlightCamera, flightViewport} from './viewport.mjs';
-import {journeyRain, journeyStorm, journeyWind, flightGust, journeyFog, lightningFlashStrength, drawJourneyRain, drawForegroundRain, drawSurfaceRainImpacts, drawWindGusts} from './weather.mjs';
-import {lightningStrikeAt} from './lightning.mjs';
+import {advanceFlightCamera, flightViewport, snakeWarningPosition, warningPosition} from './viewport.mjs';
+import {journeyRain, journeyStorm, journeyWind, flightGust, journeyFog, lightningFlashStrength, drawForegroundRain, drawSurfaceRainImpacts} from './weather.mjs';
 import {drawWater, TreeDrips} from './weather-art.mjs';
 import {WeatherMotion} from './weather-motion.mjs';
 import {AnimalWeather} from './animal-weather.mjs';
 import {drawSnowfall, drawSnowContact, snowRevealHeight, winterBreathSettings} from './winter-vfx.mjs';
 import {birdFoot, homePerchLayout, woodContactPosition} from './render.mjs';
+import {packRgb, drawBackdrop, drawLegacyProceduralForest as drawLegacyForestBackdrop, drawForestLifeLayer as drawStageForestLifeLayer} from './pixi-backdrop.mjs';
+import {colorInfo, measureGlyphWidth, updateBitmapTextNode, positionTextPair, createTextPair, createActorPair, drawActorFrames as drawStageActorFrames, emitStageBreath, drawBirdLayer as drawStageBirdLayer, drawSpiralEye as drawBirdSpiralEye, drawOrbitingStars as drawBirdOrbitingStars, drawSweatDrops as drawBirdSweatDrops, ensureStagePortraitNodes, renderStagePortrait} from './pixi-bird.mjs';
 
 // Landing position measured on the illustrated branch.
 const REFUGE_PERCH_X = .404, REFUGE_PERCH_Y = .369;
@@ -53,8 +51,6 @@ const TAU = Math.PI * 2;
 const ROUTE_LINE_DASH = Object.freeze([4, 8]);
 const WOOD_CRACK_SECONDS = .108;
 const HAWK_LINE_DASH = Object.freeze([6, 8]);
-const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
-const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
 const FEATHER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) => ({
  color: 0xffe16e,
  alpha: 0.8 - (idx + 1) * 0.08
@@ -62,73 +58,6 @@ const FEATHER_TRAIL_COLORS = Object.freeze(Array.from({ length: 8 }, (_, idx) =>
 const RUNTIME_IMAGE_KEYS = Object.freeze({
  wet: ['runtime-wet-0', 'runtime-wet-1']
 });
-
-function mixColor(a, b, t) {
- const r = Math.round(parseInt(a.slice(1, 3), 16) * (1 - t) + parseInt(b.slice(1, 3), 16) * t);
- const g = Math.round(parseInt(a.slice(3, 5), 16) * (1 - t) + parseInt(b.slice(3, 5), 16) * t);
- const bl = Math.round(parseInt(a.slice(5, 7), 16) * (1 - t) + parseInt(b.slice(5, 7), 16) * t);
- return `rgb(${r},${g},${bl})`;
-}
-
-function measureGlyphWidth(value, scale) {
- let width = 0;
- for (const ch of String(value)) width += (GLYPHS[ch] ?? GLYPHS['?'])[2] * scale;
- return width;
-}
-
-function normalizeGlyphText(value) {
- let text = '';
- for (const ch of String(value)) text += ch in GLYPHS ? ch : '?';
- return text;
-}
-
-function updateBitmapTextNode(bt, text, fontFamily, fontSize, colorHex) {
- const fill = typeof colorHex === 'number' ? colorHex : new Color(colorHex).toNumber();
- if (bt.text !== text) bt.text = text;
- if (bt.style.fontFamily !== fontFamily) bt.style.fontFamily = fontFamily;
- if (bt.style.fontSize !== fontSize) bt.style.fontSize = fontSize;
- if (bt.style.fill !== fill) bt.style.fill = fill;
-}
-
-function positionTextPair(pair, rawText, x, y, fontSize, fillColor, strokeColor = null, align = 'center', baseline = 'middle', alpha = 1) {
- const scale = fontSize / 48;
- const text = normalizeGlyphText(rawText);
- const width = measureGlyphWidth(text, scale);
- const left = x - (align === 'center' ? width / 2 : align === 'right' || align === 'end' ? width : 0);
- const baselineY = y + (baseline === 'middle' ? 16 * scale : 0);
- const fillTint = new Color(fillColor);
- pair.container.alpha = alpha;
- pair.container.position.set(left, baselineY);
- pair.container.scale.set(1, 1);
- if (strokeColor) {
-  const strokeTint = new Color(strokeColor);
-  pair.stroke.visible = true;
-  updateBitmapTextNode(pair.stroke, text, 'ChauaNunitoOutline', fontSize, strokeTint.toNumber());
-  pair.stroke.alpha = strokeTint.alpha;
- } else {
-  pair.stroke.visible = false;
- }
- updateBitmapTextNode(pair.fill, text, 'ChauaNunito', fontSize, fillTint.toNumber());
- pair.fill.alpha = fillTint.alpha;
-}
-
-function createTextPair(fontSize = 18) {
- const container = new Container();
- const stroke = new BitmapText({ text: '', style: { fontFamily: 'ChauaNunitoOutline', fontSize, fill: 0x000000 } });
- const fill = new BitmapText({ text: '', style: { fontFamily: 'ChauaNunito', fontSize, fill: 0xffffff } });
- container.addChild(stroke, fill);
- return { container, stroke, fill };
-}
-
-function createActorPair(parent = null) {
- const container = new Container();
- const base = new Sprite();
- const blend = new Sprite();
- blend.visible = false;
- container.addChild(base, blend);
- if (parent) parent.addChild(container);
- return { container, base, blend };
-}
 
 export class PixiStage {
  constructor(gpu) {
@@ -186,15 +115,18 @@ export class PixiStage {
   this.skySunGlow = new Sprite();
   root.addChild(this.skySprite, this.skySunGlow);
 
+  this.parallaxLayer = new SeasonalParallaxLayer(root, this.textures);
   this.seasonalLayer = new SeasonalAtlasLayer(root, this.textures);
   this.legacyForestGfx = new Graphics();
   this.forestSprite = new Sprite();
-  this.legacyStageGfx = new Graphics();
+  this.legacyStageGfx = new Sprite(Texture.WHITE);
   root.addChild(this.legacyForestGfx, this.forestSprite, this.legacyStageGfx);
 
   this.forestSunSprite = new Sprite();
+  this.forestSunSprite.blendMode = 'screen';
   this.forestSunBeamsGfx = new Graphics();
-  this.winterTintGfx = new Graphics();
+  this.forestSunBeamsGfx.blendMode = 'screen';
+  this.winterTintGfx = new Sprite(Texture.WHITE);
   this.forestMistSprite = new Sprite();
   root.addChild(this.forestSunSprite, this.forestSunBeamsGfx, this.winterTintGfx, this.forestMistSprite);
 
@@ -202,12 +134,10 @@ export class PixiStage {
   this.seasonParticlesLayer = new ParticlePoolLayer(root);
   this.fogSprite = new Sprite();
   this.bgRainWashSprite = new Sprite();
-  this.fogSprite = new Sprite();
-  this.bgRainWashSprite = new Sprite();
   root.addChild(this.fogSprite, this.bgRainWashSprite);
   this.bgRainLayer = new ParticlePoolLayer(root);
   this.rainRipplesLayer = new ParticlePoolLayer(root);
-  this.lightningBgGfx = new Graphics();
+  this.lightningBgGfx = new Sprite(Texture.WHITE);
   this.lightningBoltSprite = new Sprite();
   root.addChild(this.lightningBgGfx, this.lightningBoltSprite);
 
@@ -218,7 +148,7 @@ export class PixiStage {
   this.dustLayer = new ParticlePoolLayer(root);
   this.homeWashContainer = new Container();
   this.homeDesktopWash = new Sprite();
-  this.homeMobileWashRect = new Graphics();
+  this.homeMobileWashRect = new Sprite(Texture.WHITE);
   this.homeMobileWashGrad = new Sprite();
   this.homeWashContainer.addChild(this.homeDesktopWash, this.homeMobileWashRect, this.homeMobileWashGrad);
   root.addChild(this.homeWashContainer);
@@ -260,13 +190,14 @@ export class PixiStage {
    const pair = createActorPair(holder);
    const orbitStars = new Graphics();
    holder.addChild(orbitStars);
-   holder._slot = { holder, pair, orbitStars };
+   /** @type {any} */ (holder)._slot = { holder, pair, orbitStars };
    return holder;
   }, 8);
 
   this.pickupsContainer = new Container();
   this.worldActorsInner.addChild(this.pickupsContainer);
   this.pickupGlowPool = new FixedNodePool(this.pickupsContainer, () => new Sprite(), 56);
+  this.fruitSpritePool = new FixedNodePool(this.pickupsContainer, () => new Sprite(), 48);
   this.wetFruitPool = new FixedNodePool(
    this.pickupsContainer,
    () => new WetFruitMesh(this.wetFruitGeometry, Texture.EMPTY),
@@ -289,8 +220,9 @@ export class PixiStage {
   this.worldActorsInner.addChild(this.shieldContainer);
 
   this.refugeView = new Sprite();
-  this.refugeTrunk = new Sprite();
+  this.refugeTrunk = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
   this.refugeFoliage = new Sprite();
+  this.refugeFoliage.anchor.set(0.5, 1);
   this.refugeFlock = FLOCK_PERCHES.map(() => new Sprite());
   this.worldActorsInner.addChild(this.refugeTrunk, this.refugeView, this.refugeFoliage, ...this.refugeFlock);
 
@@ -333,19 +265,33 @@ export class PixiStage {
   this.worldActorsInner.addChild(this.popupsContainer);
   this.popupsPool = new FixedNodePool(this.popupsContainer, () => {
    const pair = createTextPair(18);
-   pair.container._pair = pair;
+   /** @type {any} */ (pair.container)._pair = pair;
    return pair.container;
   }, 16);
 
   this.fgRainLayer = new ParticlePoolLayer(root);
   this.fgSnowLayer = new ParticlePoolLayer(root);
-  this.fgLightningGfx = new Graphics();
+  this.fgLightningGfx = new Sprite(Texture.WHITE);
   this.fgLightningGfx.blendMode = 'screen';
   root.addChild(this.fgLightningGfx);
 
   this.victoryLeavesContainer = new Container();
   root.addChild(this.victoryLeavesContainer);
   this.victoryLeavesPool = new FixedNodePool(this.victoryLeavesContainer, () => new Sprite(), 32);
+
+  this.warningContainer = new Container();
+  root.addChild(this.warningContainer);
+  this.warningPool = new FixedNodePool(this.warningContainer, () => {
+   const holder = new Container();
+   const badge = new Graphics();
+   badge.circle(0, 0, 14).fill({ color: 0xb63a24, alpha: .92 }).stroke({ color: 0xfff8dc, width: 2.2 });
+   const txt = new BitmapText({ text: '!', style: { fontFamily: 'ChauaNunito', fontSize: 19, fill: 0xfff9e2 } });
+   txt.anchor.set(0.5);
+   txt.position.set(0, 1);
+   holder.addChild(badge, txt);
+   /** @type {any} */ (holder)._badge = badge;
+   return holder;
+  }, 6);
 
   this.homeForegroundContainer = new Container();
   this.homeRefugeView = new TreeSideView();
@@ -359,7 +305,9 @@ export class PixiStage {
   this.homeBirdHolder.addChild(this.homeBirdBlinkHolder);
   this.homeLeafA = new Sprite();
   this.homeLeafB = new Sprite();
-  this.homeForegroundContainer.addChild(this.homeRefugeView, this.homeBirdHolder);
+  this.homeLeafC = new Sprite();
+  this.homeLeafC.anchor.set(0.5, 1);
+  this.homeForegroundContainer.addChild(this.homeRefugeView, this.homeLeafC, this.homeBirdHolder);
   root.addChild(this.homeForegroundContainer, this.homeLeafA, this.homeLeafB);
 
   this.particleLayers = [
@@ -374,14 +322,18 @@ export class PixiStage {
    this.snakePool,
    this.hawkPool,
    this.pickupGlowPool,
+   this.fruitSpritePool,
    this.wetFruitPool,
    this.pickupItemPool,
    this.pickupSparklePool,
    this.pickupTextPool,
    this.gameplaySpritePool,
    this.popupsPool,
-   this.victoryLeavesPool
+   this.victoryLeavesPool,
+   this.warningPool
   ];
+  this.seasonScratch = { from: 0, to: 0, mix: 1 };
+  this.snakePoseScratch = { key: 'idle', frame: 0, state: 'watching' };
  }
 
  setupEmitterSinks() {
@@ -516,11 +468,14 @@ export class PixiStage {
 
  onContextRestored() {
   for(const layer of this.particleLayers)layer.resetTextures();
+  this.portraitTexture?.destroy(true);
+  this.portraitTexture = null;
   this.textures.invalidateBaked();
   this._winterStageStream?.restore(this.streamSink);
   this._horizMaskKey = '';
   this._viewMaskKey = '';
   this._homeClipKey = '';
+  this.warmup();
  }
 
  warmup() {
@@ -543,8 +498,10 @@ export class PixiStage {
   }
   this.textures.leafTexture('#b0c16c', '#497e49', 75);
   this.textures.leafTexture('#a5b96b', '#47794b', 55);
-  this.textures.leafTexture('#b8cc6d', '#79a05b', 16);
-  this.textures.leafTexture('#f4c967', '#d49c47', 16);
+  this.textures.leafTexture('#b8cc6d', '#b8cc6d', 8);
+  this.textures.leafTexture('#f4c967', '#f4c967', 8);
+  this.textures.leafTexture('#8ca85e', '#8ca85e', 8);
+  this.textures.leafTexture('#d4a65e', '#d4a65e', 8);
   for (const kind of ['lower', 'upper']) {
    const img = images.get(`trees-${kind}`);
    if (img) FOREST_ART[kind].forEach((f, idx) => this.livingBarkTexture(img, kind, idx, f));
@@ -582,6 +539,7 @@ export class PixiStage {
 
   this.skySprite.visible = false;
   this.skySunGlow.visible = false;
+  this.parallaxLayer.container.visible = false;
   this.seasonalLayer.container.visible = false;
   this.legacyForestGfx.visible = false;
   this.forestSprite.visible = false;
@@ -597,18 +555,26 @@ export class PixiStage {
   this.homeWashContainer.visible = false;
   this.worldTreesContainer.visible = false;
   this.worldActorsContainer.visible = false;
+  this.treesContainer.tint = 0xffffff;
+  this.snakesContainer.tint = 0xffffff;
+  this.hawksContainer.tint = 0xffffff;
+  this.birdHolder.tint = 0xffffff;
   this.featherAuraSprite.visible = false;
   this.trailsGfx.visible = false;
   this.shieldContainer.visible = false;
   this.refugeView.visible = false;
   this.refugeTrunk.visible = false;
   this.refugeFoliage.visible = false;
+  this.refugeView.tint = 0xffffff;
+  this.refugeTrunk.tint = 0xffffff;
+  this.refugeFoliage.tint = 0xffffff;
   for (const bird of this.refugeFlock) bird.visible = false;
   this.birdHolder.visible = false;
   this.fgLightningGfx.visible = false;
   this.homeForegroundContainer.visible = false;
   this.homeLeafA.visible = false;
   this.homeLeafB.visible = false;
+  this.homeLeafC.visible = false;
  }
 
  finishFrame() {
@@ -666,273 +632,19 @@ export class PixiStage {
  }
 
  drawBackground(time, offset = 0, stage = 0, home = false, reduced = false, stageMix = 1, rain = 0, storm = 0, fog = 0, wind = 0, seasonDistance = null, rainSpeed = 250, weatherMotion = null, decoration = 'high', gust = 0) {
-  if (reduced) offset = 0;
-  const w = this.w, h = this.h;
-  const palette = BACKGROUND_PALETTE;
-  const light = reduced || stageMix === 1
-   ? palette[stage]
-   : mixColor(palette[Math.max(0, stage - 1)], palette[stage], stageMix);
-  const seasonal = seasonDistance !== null && images.get('season-backgrounds');
-  this.backdropKind = seasonal ? 'seasonal' : 'forest';
-  const winterLight = seasonDistance !== null ? winterAmount(seasonDistance) : 0;
-  const forest = seasonal ? null : images.get('forest');
-  const backdropAlpha = stage === 2 ? 1 - .4 * stageMix : stage === 3 ? .6 + .4 * stageMix : 1;
-
-  if (!seasonal && (!forest || backdropAlpha < 1)) {
-   this.skySprite.visible = true;
-   this.skySprite.texture = this.textures.linearGradient(`sky:${light}`, [[0, light], [.5, '#abc68d'], [1, '#355f45']], 128, true);
-   this.skySprite.position.set(0, 0);
-   this.skySprite.setSize(w, h);
-   this.skySunGlow.visible = true;
-   this.skySunGlow.texture = this.textures.radialGradient('sky-sun', [[0, '#fff4c299'], [.5, '#fff0b52a'], [1, '#fff0b500']], 128, 0);
-   const sunR = h * .8;
-   this.skySunGlow.position.set(w * .7 - sunR, h * .15 - sunR);
-   this.skySunGlow.setSize(sunR * 2, sunR * 2);
-  }
-
-  if (!forest && !seasonal) {
-   this.drawLegacyProceduralForest(this.legacyForestGfx, w, h, offset, time, reduced, decoration);
-  }
-
-  if (forest) {
-   const scale = Math.max(w / forest.naturalWidth, h / forest.naturalHeight) * 1.08;
-   const fw = forest.naturalWidth * scale;
-   const fh = forest.naturalHeight * scale;
-   const drift = reduced ? 0 : Math.sin(time * .035) * Math.min(24, (fw - w) / 2);
-   this.forestSprite.visible = true;
-   this.forestSprite.texture = this.textures.entry(forest).full;
-   this.forestSprite.position.set((w - fw) / 2 + drift, (h - fh) / 2);
-   this.forestSprite.setSize(fw, fh);
-   this.forestSprite.alpha = backdropAlpha;
-  }
-
-  if (seasonal) {
-   const probe = activeProbe;
-   const at = probe ? probe.begin('render.seasonalBackdrop') : 0;
-   const state = journeySeason(seasonDistance);
-   this.seasonalLayer.draw(seasonal, state, 0, 0, w, h);
-   if (probe) probe.end('render.seasonalBackdrop', at);
-  }
-
-  if (!seasonal) {
-   const g = this.legacyStageGfx;
-   g.visible = true;
-   g.clear();
-   const tintColor = stageMix === 1
-    ? TINT_PALETTE[stage]
-    : mixColor(TINT_PALETTE[Math.max(0, stage - 1)], TINT_PALETTE[stage], stageMix);
-   g.rect(0, 0, w, h).fill({ color: tintColor, alpha: 0.10 });
-   const shaftAlpha = (1 - rain * .9) * (1 - winterLight * .96);
-   if (shaftAlpha > 0.002) {
-    const shiftX = reduced ? 0 : Math.sin(time * .22) * 18;
-    const txAlpha = new Color('#ffffcb10').alpha * shaftAlpha;
-    for (let i = 0; i < 3; i++) {
-     g.poly([
-      w * .65 + i * 95 + shiftX, 0,
-      w * .65 + 45 + i * 95 + shiftX, 0,
-      w * .13 + i * 110 + shiftX, h,
-      w * .13 - 120 + i * 110 + shiftX, h
-     ]).fill({ color: 0xffffcb, alpha: txAlpha });
-    }
-   }
-  }
-
-  this.drawForestLifeLayer(w, h, time, seasonDistance ?? { elapsed: 0, mode: 'aventura', seed: 0 }, rain, reduced, decoration === 'low', storm);
-
-  if (seasonal) {
-   drawSeasonParticles(this.seasonSink, images.get('season-particles'), w, h, time, seasonDistance, reduced, decoration === 'low', wind, weatherMotion);
-  }
-
-  if (fog > .002) {
-   this.fogSprite.visible = true;
-   this.fogSprite.texture = this.textures.linearGradient('weather-fog', [[0, '#d8eee700'], [.55, '#d8eee738'], [1, '#d8eee789']], 128, true);
-   this.fogSprite.position.set(0, h * .25);
-   this.fogSprite.setSize(w, h * .75);
-   this.fogSprite.alpha = fog;
-  }
-
-  if (rain > 0 && w > 0 && h > 0) {
-   this.bgRainWashSprite.visible = true;
-   this.bgRainWashSprite.texture = this.textures.linearGradient('weather-rain', [[0, '#324f61'], [.62, '#6d8790'], [1, '#92aaa8']], 128, true);
-   this.bgRainWashSprite.position.set(0, 0);
-   this.bgRainWashSprite.setSize(w, h);
-   this.bgRainWashSprite.alpha = Math.max(0, Math.min(1, rain * (.18 + storm * .16)));
-   if (!reduced) {
-    drawJourneyRain(this.rainSink, w, h, time, rain, reduced, decoration === 'low', storm, wind, rainSpeed, weatherMotion);
-   }
-  }
-
-  const flash = lightningFlashStrength(time, storm, reduced);
-  if (flash > 0) {
-   this.lightningBgGfx.visible = true;
-   this.lightningBgGfx.clear().rect(0, 0, w, h).fill({ color: '#e2efff', alpha: Math.min(0.85, flash * 0.78) });
-   if (!reduced && flash > 0.25) {
-    const strike = lightningStrikeAt(time);
-    const bolt = this.textures.lightningBolt(strike.index, w, h);
-    this.lightningBoltSprite.visible = true;
-    this.lightningBoltSprite.texture = bolt.texture;
-    this.lightningBoltSprite.position.set(bolt.x, 0);
-    this.lightningBoltSprite.setSize(bolt.bw, bolt.bh);
-    this.lightningBoltSprite.alpha = Math.min(1, flash * 1.1);
-   }
-  }
-
-  drawWindGusts(this.rainSink, w, h, time, wind, decoration === 'low', reduced, weatherMotion, gust);
-
-  const dustAlpha = (1 - rain) * (1 - winterLight);
-  const dustCount = winterLight >= .999 ? 0 : (decoration === 'low' ? 8 : 23);
-  if (dustAlpha > 0.004 && dustCount > 0) {
-   const dustTex = this.textures.dustTexture();
-   this.dustLayer.begin(dustTex);
-   for (let i = 0; i < dustCount; i++) {
-    const x = ((i * 137.7 + (reduced ? 0 : Math.sin(time * .19 + i) * 22)) % w + w) % w;
-    const y = (i * 93.4 + (reduced ? 0 : time * 3)) % (h * .9);
-    this.dustLayer.emit(dustTex, x - 3, y - 3, 0.5, 0.5, 0, dustAlpha, 0xffffff, 0, 0);
-   }
-  }
-
-  if (home) {
-   this.homeWashContainer.visible = true;
-   this.homeDesktopWash.visible = true;
-   this.homeDesktopWash.texture = this.textures.linearGradient(
-    'home-wash',
-    [[0, '#f1f2da'], [.66, '#f0f1d9ef'], [1, '#e7edcb00']],
-    128,
-    false
-   );
-   this.homeDesktopWash.position.set(0, 0);
-   this.homeDesktopWash.setSize(w * .7, h);
-   this.homeMobileWashRect.visible = false;
-   this.homeMobileWashGrad.visible = false;
-  }
+  return drawBackdrop(this, time, offset, stage, home, reduced, stageMix, rain, storm, fog, wind, seasonDistance, rainSpeed, weatherMotion, decoration, gust);
  }
 
  drawLegacyProceduralForest(g, w, h, offset, time, reduced, decoration) {
-  g.visible = true;
-  g.clear();
-  for (let layer = 0; layer < 3; layer++) {
-   const gap = 180 - layer * 25, travel = (offset * (.07 + layer * .06)) % gap;
-   const a = .12 + layer * .08;
-   for (let i = -1; i < w / gap + 2; i++) {
-    const x = i * gap - travel + Math.sin(i * 7 + layer) * 30;
-    g.beginPath()
-     .moveTo(x - 18 - layer * 5, h)
-     .quadraticCurveTo(x + 15, h * .5, x - 10, -20)
-     .lineTo(x + 18, -20)
-     .quadraticCurveTo(x + 1, h * .6, x + 35 + layer * 8, h)
-     .fill({ color: layer === 2 ? '#255841' : '#527f54', alpha: a });
-    for (let j = 0; j < 3; j++) {
-     g.ellipse(x + (j - 1) * 65, h * (.08 + layer * .05) + Math.sin(i * 2 + j) * 55, 120, 90)
-      .fill({ color: '#426e42', alpha: a });
-    }
-   }
-  }
-  if (decoration !== 'low') {
-   for (let i = 0; i < 3; i++) {
-    const drift = reduced ? 0 : Math.sin(time * .12 + i * 2) * w * .045;
-    g.ellipse(w * (.18 + i * .34) + drift, h * (.48 + i * .1), w * .35, h * .035)
-     .fill({ color: '#e6f0d9', alpha: .08 });
-   }
-  }
-  for (let layer = 0; layer < (decoration === 'low' ? 1 : 2); layer++) {
-   const spacing = layer ? 340 : 240, travel = offset * (layer ? .22 : .09);
-   const a = layer ? .075 : .045;
-   for (let i = -1; i <= Math.ceil(w / spacing) + 1; i++) {
-    const worldIndex = i + Math.floor(travel / spacing);
-    const x = i * spacing - (travel % spacing) + Math.sin(worldIndex * 8.2) * 20;
-    g.beginPath()
-     .moveTo(x - 14, h)
-     .quadraticCurveTo(x + 7, h * .5, x - 3, -10)
-     .lineTo(x + 14, -10)
-     .quadraticCurveTo(x + 22, h * .6, x + 28, h)
-     .fill({ color: layer ? '#244e40' : '#b8ce9c', alpha: a });
-    g.ellipse(x, h * .08, 110 + layer * 20, 70).fill({ color: '#537b4a', alpha: a });
-   }
-  }
+  return drawLegacyForestBackdrop(g, w, h, offset, time, reduced, decoration);
  }
 
  drawForestLifeLayer(w, h, time, distance, rain, reduced, low, storm) {
-  const t = reduced ? 0 : time;
-  const snow = winterAmount(distance);
-  const sun = summerSunAmount(distance, rain, storm);
-  if (sun > 0.05 && rain < 0.7 && storm < 0.5) {
-   const sunX = w * 0.78, sunY = h * 0.14;
-   const sunR = Math.min(w, h) * 0.18;
-   this.forestSunSprite.visible = true;
-   this.forestSunSprite.texture = this.textures.radialGradient(
-    'forest-sun',
-    [[0, '#ffffff'], [0.25, '#fffbeb'], [0.55, '#fde68a66'], [1, '#f59e0b00']],
-    128,
-    0
-   );
-   this.forestSunSprite.position.set(sunX - sunR, sunY - sunR);
-   this.forestSunSprite.setSize(sunR * 2, sunR * 2);
-   this.forestSunSprite.alpha = Math.min(0.9, sun * 0.85);
-   if (!reduced && !low) {
-    this.forestSunBeamsGfx.visible = true;
-    this.forestSunBeamsGfx.clear();
-    const beamTex = this.textures.linearGradient(
-     'forest-beam',
-     [[0, '#fffbeb88'], [0.4, '#fef08a33'], [1, '#fef08a00']],
-     128,
-     false
-    );
-    const dx = -w * 0.7, dy = h - sunY;
-    this.tempMatrix.set(dx / 128, dy / 128, -dy, dx, sunX, sunY);
-    for (let b = 0; b < 5; b++) {
-     const angle = .68 + b * .15 + Math.sin(t * .2 + b) * .018;
-     const beamWidth = 32 + b * 18;
-     this.forestSunBeamsGfx.poly([
-      sunX, sunY,
-      sunX - Math.cos(angle) * w * 1.5 - beamWidth, sunY + Math.sin(angle) * h * 1.5,
-      sunX - Math.cos(angle) * w * 1.5 + beamWidth, sunY + Math.sin(angle) * h * 1.5
-     ]);
-    }
-    this.forestSunBeamsGfx.fill({ texture: beamTex, matrix: this.tempMatrix });
-    this.forestSunBeamsGfx.alpha = sun * (0.13 + 0.025 * Math.sin(t * 0.48));
-   }
-  }
-  if (snow > 0.005) {
-   this.winterTintGfx.visible = true;
-   this.winterTintGfx.clear().rect(0, 0, w, h).fill('#deefff');
-   this.winterTintGfx.alpha = snow * 0.10;
-  }
-  if (!low) {
-   const mistTop = h * 0.70;
-   const mistAlpha = Math.min(0.85, 0.35 + rain * 0.45 + (snow > 0 ? snow * 0.25 : 0));
-   const shiftY = Math.sin(t * 0.22) * 3;
-   this.forestMistSprite.visible = true;
-   this.forestMistSprite.texture = this.textures.linearGradient(
-    'forest-mist',
-    [[0, '#d8e9df00'], [0.45, '#d8e9df18'], [1, '#d8e9df35']],
-    128,
-    true
-   );
-   this.forestMistSprite.position.set(0, mistTop + shiftY);
-   this.forestMistSprite.setSize(w, h - mistTop + 10);
-   this.forestMistSprite.alpha = mistAlpha;
-  }
+  return drawStageForestLifeLayer(this, w, h, time, distance, rain, reduced, low, storm);
  }
 
  drawActorFrames(pair, atlas, rectA, rectB, blend, destX, destY, destW, destH) {
-  const item = this.textures.entry(atlas);
-  const useTwo = blend > 0.001 && blend < 0.999 && rectB;
-  const primaryRect = (!useTwo && blend >= 0.5 && rectB) ? rectB : rectA;
-  pair.base.texture = this.textures.frame(atlas, primaryRect[0], primaryRect[1], primaryRect[2], primaryRect[3]);
-  pair.base.position.set(destX, destY);
-  pair.base.setSize(destW, destH);
-  pair.base.alpha = 1;
-  pair.base.tint = 0xffffff;
-  if (useTwo) {
-   pair.blend.visible = true;
-   pair.blend.texture = this.textures.frame(item.full, rectB[0], rectB[1], rectB[2], rectB[3]);
-   pair.blend.position.set(destX, destY);
-   pair.blend.setSize(destW, destH);
-   pair.blend.alpha = blend;
-   pair.blend.tint = 0xffffff;
-  } else {
-   pair.blend.visible = false;
-  }
+  return drawStageActorFrames(this, pair, atlas, rectA, rectB, blend, destX, destY, destW, destH);
  }
 
  renderLivingSide(sideView, winterDisplayStage, { x, y, upper = false, width = TREE_WIDTH, length = 900, variant = 0, snow = 0, rain = 0, lean = 0 }) {
@@ -944,7 +656,7 @@ export class PixiStage {
   const kind = upper ? 'upper' : 'lower';
   const treeSnow = PERF_AB_VARIANT === 'snow-mask-off' ? 0 : snow;
   const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE ? precomposedSnowStage(treeSnow) : 0;
-  maybePrefetchFirstWinterStage(treeSnow, precomposedLevel);
+  maybePrefetchFirstWinterStage();
 
   const fullSnow = winterDisplayStage===undefined ? treeSnow>=1-1e-6 :
    precomposedLevel>0&&winterDisplayStage===WINTER_CAP_ART.stages-1;
@@ -1037,16 +749,17 @@ export class PixiStage {
     const rx = px - (cx * s);
     sideView.snowRevealGroup.visible = true;
     sideView.snowMask.visible = true;
+    sideView.snowMask.position.set(rx, ry);
     sideView.snowOverlay.texture = this.textures.frame(overlay, sx + cx, srcY, cw, srcH);
     sideView.snowOverlay.position.set(px, destY);
     sideView.snowOverlay.setSize(cw * s, srcH * s);
-    const maskKey = `${rx.toFixed(1)}:${ry.toFixed(1)}:${colW.toFixed(2)}:${rh.toFixed(1)}:${reveal}`;
+    const maskKey = `${colW.toFixed(2)}:${rh.toFixed(1)}:${reveal}`;
     if (sideView._snowMaskKey !== maskKey) {
      sideView._snowMaskKey = maskKey;
      sideView.snowMask.clear();
      for (let i = 0; i < 32; i++) {
       const ch = snowRevealHeight(reveal, i);
-      if (ch > 0) sideView.snowMask.rect(rx + i * colW, ry, colW, rh * ch);
+      if (ch > 0) sideView.snowMask.rect(i * colW, 0, colW, rh * ch);
      }
      sideView.snowMask.fill(0xffffff);
     }
@@ -1054,7 +767,7 @@ export class PixiStage {
   }
  }
 
- renderVariantSide(sideView, winterDisplayStage, { x, y, upper, kind, breakAge, snow = 0, rain = 0, visibleReach = 1000, lean = 0 }) {
+ renderVariantSide(sideView, winterDisplayStage, { x, y, upper, kind, breakAge = undefined, snow = 0, rain = 0, visibleReach = 1000, lean = 0 }) {
   sideView.hideAllParts();
   const image = images.get('tree-variants');
   const index = TREE_VARIANT_INDEX[kind] ?? -1;
@@ -1069,7 +782,7 @@ export class PixiStage {
   }
 
   const precomposedLevel = PRECOMPOSED_SNOW_ACTIVE && !upper ? precomposedSnowStage(snow) : 0;
-  if (!upper && breakAge === undefined) maybePrefetchFirstWinterStage(snow, precomposedLevel);
+  if (!upper && breakAge === undefined) maybePrefetchFirstWinterStage();
   const capArt = resolveWinterCapArt({ winterDisplayStage }, 'special', precomposedLevel, index);
   const packed = capArt?.packed ?? null;
   const preparedVariant = capArt?.image ?? null;
@@ -1126,30 +839,6 @@ export class PixiStage {
        sideView.wet.position.set(left + x0 * scale, (y0 - TREE_CAP_Y) * scale);
        sideView.wet.setSize(sw * scale, sh * scale);
       }
-     }
-    }
-   }
-
-   if (snow > 0 && !upper && breakAge === undefined && !PRECOMPOSED_SNOW_ACTIVE && PERF_AB_VARIANT !== 'snow-mask-off') {
-    const snowImg = images.get('tree-variants-snow');
-    if (snowImg) {
-     const reveal = Math.round(Math.min(1, Math.max(0, snow)) * 256) / 256;
-     const w = TREE_CELL * scale, h = splice * scale, colW = w / 32;
-     const rx = left, ry = -TREE_CAP_Y * scale;
-     sideView.snowRevealGroup.visible = true;
-     sideView.snowMask.visible = true;
-     sideView.snowOverlay.texture = this.textures.frame(snowImg, sx, sy, TREE_CELL, splice);
-     sideView.snowOverlay.position.set(rx, ry);
-     sideView.snowOverlay.setSize(w, h);
-     const maskKey = `v:${rx.toFixed(1)}:${ry.toFixed(1)}:${w.toFixed(1)}:${h.toFixed(1)}:${reveal}`;
-     if (sideView._snowMaskKey !== maskKey) {
-      sideView._snowMaskKey = maskKey;
-      sideView.snowMask.clear();
-      for (let i = 0; i < 32; i++) {
-       const ch = snowRevealHeight(reveal, i);
-       if (ch > 0) sideView.snowMask.rect(rx + i * colW, ry, colW, h * ch);
-      }
-      sideView.snowMask.fill(0xffffff);
      }
     }
    }
@@ -1229,253 +918,23 @@ export class PixiStage {
  }
 
  emitBreath(x, y, snow, time, period = 2.4, duration = 0.45, dirX = 1, speedX = 18, liftY = -8, puffs = 3, sizeMultiplier = 1) {
-  if (snow <= 0.05 || !Number.isFinite(time) || !Number.isFinite(period) || period <= 0) return;
-  const cycle = ((time / period) % 1 + 1) % 1;
-  if (cycle >= duration) return;
-  const phase = cycle / duration;
-  const alphaBase = Math.sin(phase * Math.PI) * 0.85 * snow;
-  const breathImg = images.get('clay-breath');
-  if (!breathImg) return;
-  for (let i = 0; i < Math.min(3, Math.max(1, puffs)); i++) {
-   const delay = i * 0.15;
-   if (phase < delay) continue;
-   const p = (phase - delay) / (1 - delay);
-   const frame = Math.min(3, Math.floor(p * 4));
-   const scale = (0.16 + p * 0.22) * (1 - i * 0.15) * sizeMultiplier;
-   const dw = 128 * scale;
-   const dh = 128 * scale;
-   const px = x + dirX * p * (speedX + i * 5);
-   const py = y + p * (liftY - i * 2);
-   const pa = Math.max(0, Math.min(1, alphaBase * (1 - p * 0.35) * (1 - i * 0.2)));
-   const tex = this.textures.frame(breathImg, frame * 128, 0, 128, 128);
-   const signX = dirX < 0 ? -1 : 1;
-   this.breathLayer.emit(tex, px, py, signX * (dw / 128), dh / 128, 0, pa, 0xffffff, 0.35, 0.5);
-  }
+  return emitStageBreath(this, x, y, snow, time, period, duration, dirX, speedX, liftY, puffs, sizeMultiplier);
  }
 
  drawBirdLayer(props, pair, holder, blinkHolder, blinkEye, blinkMask, fxGfx, sparkle1, sparkle2, notePair, winterDisplayStage, forHome = false) {
-  const {
-   x, y, scale = 1, angle = 0, time = 0, reduced = false, reaction = 0,
-   defeated = false, impactProgress = 0, turbo = false, pepperFade = 0, stamina = 1,
-   perched = false, surprise = false, won = false, landing = null,
-   snow = 0, rain = 0, low = false
-  } = props;
-  if (!images.has('chaua-atlas')) { holder.visible = false; return; }
-  holder.visible = true;
-  if (!forHome) {
-   fxGfx.visible = false;
-   sparkle1.visible = false;
-   sparkle2.visible = false;
-   notePair.container.visible = false;
-  }
-  blinkHolder.visible = false;
-
-  const clip = birdAnimation({
-   wing: props.wing, time, perched: perched && !surprise,
-   landing, defeated: defeated || surprise, impactProgress: surprise ? 1 : impactProgress, reduced
-  });
-  const factor = 27.7027 * scale / SPRITES.chaua.landmarkWidth;
-  const size = 125 * scale;
-  let bx = x, by = y, rot = angle;
-  if (defeated && !reduced) {
-   const hit = impactPose(impactProgress);
-   bx += hit.x; by += hit.y;
-   if (impactProgress >= 1) { bx += Math.sin(time * 8) * .65 * scale; by += Math.sin(time * 11) * .55 * scale; }
-   rot = angle + hit.angle + (impactProgress >= 1 ? Math.sin(time * 9) * .017 : 0);
-  } else if (!perched && !surprise && !defeated && landing === null) {
-   const placement = playerFlightPlacement(props, this.birdPlacementScratch);
-   bx = placement.x; by = placement.y; rot = placement.angle;
-  }
-  holder.position.set(bx, by);
-  holder.rotation = rot;
-
-  const action = parrotAction(props);
-  if(holder===this.birdHolder){
-   const trail=this.pepperTrail;
-   const trailFade=turbo?1:pepperFade/ACTION_TIMINGS.pepperFade;
-   trail.visible=trailFade>0&&!reduced&&(action?.sheet==='parrot-flight'||action?.sheet==='parrot-bite');
-   if(trail.visible){
-    // The authored flight frames face right; their tail tip is around
-    // (38, 150) in the 256px cell. Everything behind it stays in bird space.
-    trail.texture=this.textures.pepperTrailTexture();
-    trail.position.set(-54*scale,13*scale);
-    trail.setSize((46+Math.sin(time*21)*6)*scale*trailFade,13*scale);
-    trail.alpha=trailFade;
-   }
-  }
-  let drewAction = false;
-  if (action) {
-   const sheetImg = actionSheets.get(action.sheet);
-   const def = ACTION_SHEET_DEFS[action.sheet];
-   if (!sheetImg || !def) throw new Error(`Required action atlas is not ready: ${action.sheet}`);
-   const idx = Math.min(def.frames.length - 1, Math.max(0, Math.floor(action.frame)));
-   const [sx, sy] = def.frames[idx].rect;
-   const r = [sx, sy, def.cell, def.cell];
-   this.drawActorFrames(pair, sheetImg, r, null, 0, -77 * scale, -77 * scale, 154 * scale, 154 * scale);
-   drewAction = true;
-  } else {
-   const atlas = images.get('chaua-atlas');
-   const data = SPRITES.chaua;
-   if (perched && !surprise && !defeated && landing === null) {
-    const f12 = data.frames[12];
-    this.drawActorFrames(pair, atlas, f12.rect, null, 0, -f12.anchor[0] * factor, -f12.anchor[1] * factor, f12.rect[2] * factor, f12.rect[3] * factor);
-    const closed = clip.frame === 13 ? 1 - clip.blend : clip.next === 13 ? clip.blend : 0;
-    if (closed > 0) {
-     const f13 = data.frames[13];
-     const openEye = f12.eye;
-     blinkHolder.visible = true;
-     blinkMask.visible = true;
-     blinkEye.texture = this.textures.frame(atlas, f13.rect[0], f13.rect[1], f13.rect[2], f13.rect[3]);
-     blinkEye.position.set(-f13.anchor[0] * factor, -f13.anchor[1] * factor);
-     blinkEye.setSize(f13.rect[2] * factor, f13.rect[3] * factor);
-     blinkEye.alpha = closed;
-     blinkMask.clear()
-      .ellipse((openEye[0] - 192) * factor, (openEye[1] - 192) * factor, 21 * factor, 25 * factor)
-      .fill(0xffffff);
-    }
-   } else {
-    const fA = data.frames[clip.frame];
-    const fB = data.frames[clip.next];
-    this.drawActorFrames(
-     pair, atlas, fA.rect, fB.rect, clip.blend,
-     -fA.anchor[0] * factor, -fA.anchor[1] * factor,
-     fA.rect[2] * factor, fA.rect[3] * factor
-    );
-   }
-  }
-
-  if (forHome) return;
-
-  const fa = SPRITES.chaua.frames[clip.frame].eye, fb = SPRITES.chaua.frames[clip.next].eye;
-  const ex = (fa[0] + (fb[0] - fa[0]) * clip.blend - 192) * factor;
-  const ey = (fa[1] + (fb[1] - fa[1]) * clip.blend - 192) * factor;
-
-  if (defeated || surprise) {
-   if (!drewAction) {
-    fxGfx.visible = true;
-    fxGfx.clear();
-    this.drawSpiralEye(fxGfx, ex, ey, size * .027, reduced ? 0 : time);
-    if (!reduced) this.drawOrbitingStars(fxGfx, ex, ey - size * .35, size, time);
-   }
-  } else if (reaction > 0 && !reduced) {
-   const progress = Math.max(0, Math.min(1, 1 - reaction / ACTION_TIMINGS.fruitReaction));
-   const floatY = -progress * 34;
-   const wobble = Math.sin(progress * 15) * 6;
-   const nbx = size * .44, nby = -size * .08;
-   notePair.container.visible = true;
-   positionTextPair(notePair, '♪', nbx + 10 + wobble, nby - 10 + floatY, 18, '#ffe959', '#223d16', 'center', 'middle', 1);
-   const sparkTex = this.textures.miniSparkleTexture();
-   sparkle1.visible = true;
-   sparkle1.texture = sparkTex;
-   sparkle1.anchor.set(0.5);
-   sparkle1.position.set(nbx + 22 + wobble * 0.5, nby - 18 + floatY * 0.8);
-   sparkle1.setSize(18, 18);
-   sparkle1.rotation = time * 6;
-   sparkle2.visible = true;
-   sparkle2.texture = sparkTex;
-   sparkle2.anchor.set(0.5);
-   sparkle2.position.set(nbx - 4 - wobble * 0.4, nby - 26 + floatY * 1.1);
-   sparkle2.setSize(13.5, 13.5);
-   sparkle2.rotation = time * 8 + 1;
-  } else if (stamina < .28 && !reduced && !perched) {
-   fxGfx.visible = true;
-   fxGfx.clear();
-   this.drawSweatDrops(fxGfx, ex, ey, size, time);
-  }
-
-  if (won && !reduced) {
-   fxGfx.visible = true;
-   if (!(defeated || surprise) && stamina >= .28) fxGfx.clear();
-   for (let i = 0; i < 2; i++) {
-    const phase = (time * 1.5 + i * 0.5) % 1;
-    const hx = Math.sin(phase * 4 + i) * 12;
-    const hy = -size * .25 - phase * 35;
-    const hs = (0.7 + phase * 0.4) * Math.sin(phase * Math.PI);
-    fxGfx.beginPath()
-     .moveTo(hx, hy + 3 * hs)
-     .bezierCurveTo(hx - 6 * hs, hy - 4 * hs, hx - 10 * hs, hy - 10 * hs, hx, hy - 16 * hs)
-     .bezierCurveTo(hx + 10 * hs, hy - 10 * hs, hx + 6 * hs, hy - 4 * hs, hx, hy + 3 * hs)
-     .fill('#ff5b79')
-     .stroke({ color: '#a61c3a', width: 1 });
-   }
-  }
-
-  if (props.weather) {
-   const weatherPose = action
-    ? { sheet: action.sheet === 'parrot-bite' ? 'parrot-flight' : action.sheet, frame: action.sheet === 'parrot-bite' ? 7 : action.frame, rect: [-77 * scale, -77 * scale, 154 * scale, 154 * scale] }
-    : { sheet: 'chaua', frame: perched ? 12 : clip.blend < .5 ? clip.frame : clip.next, rect: [-192 * factor, -192 * factor, 384 * factor, 384 * factor] };
-   this.setActorTransform(bx, by, rot, 1, 1);
-   this.actorWeatherSink.worldMode = false;
-   props.weather.actor(
-    this.actorWeatherSink,
-    { id: 'chaua', pose: weatherPose, moving: (props.flapImpulse || 0) > .1 || !!action && action.frame >= 2 && action.frame <= 4, hidden: defeated || surprise }
-   );
-  }
-
-  if ((props.cold ?? snow) > .18 && !perched && !defeated && !surprise && !turbo) {
-   const activity = Math.min(1, Math.abs(props.vy || 0) / 950 + (props.flapImpulse || 0) * .55);
-   const breath = winterBreathSettings('chaua', props.cold ?? snow, time, { low, reduced, activity });
-   if (breath) {
-    const cos = Math.cos(rot), sin = Math.sin(rot);
-    const lx = 44 * scale, ly = 2 * scale;
-    this.emitBreath(
-     bx + cos * lx - sin * ly, by + sin * lx + cos * ly,
-     breath.strength, breath.time, breath.period, breath.duration,
-     1, breath.speedX * scale, breath.liftY * scale, breath.puffs, breath.sizeMultiplier
-    );
-   }
-  }
+  return drawStageBirdLayer(this, props, pair, holder, blinkHolder, blinkEye, blinkMask, fxGfx, sparkle1, sparkle2, notePair, winterDisplayStage, forHome);
  }
 
  drawSpiralEye(g, ex, ey, r, t) {
-  g.circle(ex, ey, r).fill('#ffffff').stroke({ color: '#18311a', width: Math.max(.7, r * .2) });
-  g.beginPath();
-  const spin = t * 11, maxA = 3.2 * Math.PI;
-  for (let a = 0; a <= maxA; a += 0.16) {
-   const rad = (a / maxA) * (r * 0.82);
-   const px = ex + Math.cos(a + spin) * rad, py = ey + Math.sin(a + spin) * rad;
-   if (a === 0) g.moveTo(px, py); else g.lineTo(px, py);
-  }
-  g.stroke({ color: '#152b17', width: Math.max(.65, r * .22) });
+  return drawBirdSpiralEye(g, ex, ey, r, t);
  }
 
  drawOrbitingStars(g, hx, hy, size, t) {
-  const rx = size * 0.32, ry = size * 0.12;
-  const cx0 = hx, cy0 = hy - 6, rot = -0.14;
-  const cr = Math.cos(rot), sr = Math.sin(rot);
-  for (let i = 0; i < 3; i++) {
-   const phase = t * 5.5 + (i * TAU) / 3;
-   const lx = Math.cos(phase) * rx, ly = Math.sin(phase) * ry;
-   const sx = cx0 + lx * cr - ly * sr;
-   const sy = cy0 + lx * sr + ly * cr;
-   const depth = Math.sin(phase);
-   const s = (0.85 + depth * 0.3) * (size / 100);
-   const starRot = t * 3.5 + i;
-   const pts = [];
-   for (let j = 0; j < 10; j++) {
-    const rad = (j % 2 === 0 ? 10 : 4.6) * s;
-    const a = (j * Math.PI) / 5 - Math.PI / 2 + starRot;
-    pts.push(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
-   }
-   g.poly(pts).fill(depth < -0.2 ? '#e5be00' : '#ffe44d').stroke({ color: '#8c6600', width: 1.5 });
-  }
+  return drawBirdOrbitingStars(g, hx, hy, size, t);
  }
 
- drawSweatDrops(g, hx, hy, size, t) {
-  for (let i = 0; i < 2; i++) {
-   const dropPhase = (t * 2.6 + i * 0.5) % 1;
-   const dx = hx - dropPhase * 36, dy = hy - 4 + dropPhase * 20;
-   const alpha = Math.max(0, Math.sin(dropPhase * Math.PI));
-   const r = (size * 0.052) * (1 - dropPhase * 0.25);
-   g.save();
-   g.translateTransform(dx, dy);
-   g.rotateTransform(-0.35);
-   g.beginPath().arc(0, 0, r, 0, Math.PI).lineTo(0, -r * 2.0).closePath()
-    .fill({ color: '#5ac9ff', alpha })
-    .stroke({ color: '#1e6ea8', alpha, width: 1.3 });
-   g.circle(-r * 0.3, -r * 0.2, r * 0.35).fill({ color: '#ffffff', alpha });
-   g.restore();
-  }
+ drawSweatDrops(g, hx, hy, size, t, stationary = false) {
+  return drawBirdSweatDrops(g, hx, hy, size, t, stationary);
  }
 
  renderHome(width, height, dpr, time, reduced, options = {}) {
@@ -1486,7 +945,10 @@ export class PixiStage {
    this.homeWashContainer.visible = true;
    this.homeDesktopWash.visible = false;
    this.homeMobileWashRect.visible = true;
-   this.homeMobileWashRect.clear().rect(0, 0, width, height * .5).fill('#f0f1da');
+   this.homeMobileWashRect.position.set(0, 0);
+   this.homeMobileWashRect.setSize(width, height * .5);
+   this.homeMobileWashRect.tint = 0xf0f1da;
+   this.homeMobileWashRect.alpha = 1;
    this.homeMobileWashGrad.visible = true;
    this.homeMobileWashGrad.texture = this.textures.linearGradient('home-mobile-wash', [[0, '#f0f1da'], [1, '#f0f1da00']], 128, true);
    this.homeMobileWashGrad.position.set(0, height * .5);
@@ -1513,13 +975,22 @@ export class PixiStage {
     const perch = f.perch;
     const footX = scale * 1.3 * 9.65 * 27.7027 / 60;
     const support = scale * 5 + birdFoot(scale * 1.3);
+    const branchTopY = support - 4 - (perch[1] - f.anchor[1]) * s;
     this.renderLivingSide(this.homeRefugeView, undefined, {
      x: footX - (perch[0] - f.anchor[0]) * s,
-     y: support - 4 - (perch[1] - f.anchor[1]) * s,
+     y: branchTopY,
      width: scale * 95,
      length: 900,
      variant: 3
     });
+    const bushImg = images.get('refuge-foliage');
+    if (bushImg && !mobile) {
+     this.homeLeafC.visible = true;
+     this.homeLeafC.texture = this.textures.entry(bushImg).full;
+     this.homeLeafC.position.set(footX - scale * 14, Math.max(branchTopY + 150 * scale, height - y - 16));
+     this.homeLeafC.setSize(220 * scale * .75, 110 * scale * .75);
+     this.homeLeafC.rotation = reduced ? 0 : Math.sin(time * 1.6) * .025;
+    }
    }
    this.drawBirdLayer(
     { x: 0, y: scale * 5, scale: scale * 1.3, perched: true, wing: reduced ? .08 : .07 + Math.sin(time * .9) * .06, time, reduced },
@@ -1568,9 +1039,21 @@ export class PixiStage {
   this.drawBackground(
    sceneTime, game.distance, game.stage, false, reduced,
    reduced ? 1 : Math.min(1, game.stageAge / 4),
-   rain, storm, fog, wind, game.tutorial ? null : game, game.speed || 250, weatherMotion, decoration, gust
+   rain, storm, fog, wind, game, game.speed || 250, weatherMotion, decoration, gust
   );
   if (probe) probe.end('render.background', bgAt);
+
+  const flash = lightningFlashStrength(sceneTime, storm, reduced);
+  const wScale = 1 - storm * .20 + flash * .28 - (game.stage === 2 ? .05 : 0);
+  const worldTint = packRgb(
+   wScale * (1 - winter * .07 - storm * .05),
+   wScale * (1 - winter * .02),
+   wScale + winter * .07 + flash * .12
+  );
+  this.treesContainer.tint = worldTint;
+  this.snakesContainer.tint = worldTint;
+  this.hawksContainer.tint = worldTint;
+  this.birdHolder.tint = worldTint;
 
   const baseView = options.getViewport?.() ?? flightViewport(width, height, options.safeInsets);
   const resetCamera = !Number.isFinite(this.cameraTime) || sceneTime < this.cameraTime;
@@ -1642,6 +1125,19 @@ export class PixiStage {
   treeDrips.draw(this.dripSink, game, sceneTime, game.surfaceWeather?.drip ?? 0, wind, low, reduced, dripsBounds);
   if (probe && probe.deep) probe.end('render.trees', treesAt);
 
+  // Player pose & landing trajectory resolved once so trails, aura, shield and bird share one anchor.
+  const isDefeated = (game.state === 'ended' && !game.won) || game.state === 'impact';
+  const impactProg = game.state === 'impact'
+   ? Math.max(0, Math.min(1, (ACTION_TIMINGS.parrotImpact - (game.impactRemaining || 0)) / ACTION_TIMINGS.parrotRecoil))
+   : (game.state === 'ended' && !game.won ? 1 : 0);
+  const contact = woodContactPosition(game, impactProg, reduced);
+  const arrival = game.arrival && game.refuge && !game.won ? game.arrival : null;
+  const landing = arrival
+   ? refugeLandingPose(arrival.age / ARRIVAL_SECONDS, arrival.fromY, game.x - arrival.offset, game.refuge, reduced)
+   : null;
+  const birdPoseX = landing?.x ?? contact.x;
+  const birdPoseY = landing?.y ?? contact.y;
+
   // Player trails & power fades
   const trailsGfx = this.trailsGfx;
   trailsGfx.clear();
@@ -1655,7 +1151,7 @@ export class PixiStage {
     [[0, 'rgba(255, 235, 140, 0.45)'], [0.65, 'rgba(255, 205, 60, 0.28)'], [1, 'rgba(255, 216, 80, 0)']],
     128, 16 / 84
    );
-   this.featherAuraSprite.position.set(game.x - r, game.y - r);
+   this.featherAuraSprite.position.set(birdPoseX - r, birdPoseY - r);
    this.featherAuraSprite.setSize(r * 2, r * 2);
    this.featherAuraSprite.alpha = 0.5 + 0.5 * rem;
    if (!reduced) {
@@ -1663,7 +1159,7 @@ export class PixiStage {
     const baseAlpha = 0.5 + 0.5 * rem;
     for (let i = 1; i < 9; i++) {
      const fc = FEATHER_TRAIL_COLORS[i - 1];
-     trailsGfx.ellipse(game.x - i * 11, game.y + Math.sin(game.elapsed * 7 - i) * 8, 4 * (1 - i / 10), 4)
+     trailsGfx.ellipse(birdPoseX - i * 11, birdPoseY + Math.sin(game.elapsed * 7 - i) * 8, 4 * (1 - i / 10), 4)
       .fill({ color: fc.color, alpha: fc.alpha * baseAlpha });
     }
    }
@@ -1674,7 +1170,7 @@ export class PixiStage {
    const spread=30+32*(1-alpha);
    for(let i=0;i<6;i++){
     const angle=i*TAU/6;
-    trailsGfx.circle(game.x+Math.cos(angle)*spread,game.y+Math.sin(angle)*spread,2+alpha)
+    trailsGfx.circle(birdPoseX+Math.cos(angle)*spread,birdPoseY+Math.sin(angle)*spread,2+alpha)
      .fill({color:'#ebd586',alpha:alpha*.8});
    }
   }
@@ -1747,10 +1243,10 @@ export class PixiStage {
     [[0, 'rgba(46, 245, 195, 0.04)'], [0.7, 'rgba(46, 245, 195, 0.28)'], [1, 'rgba(46, 245, 195, 0)']],
     128, 38 / auraR
    );
-   this.shieldAuraSprite.position.set(game.x - auraR, game.y - auraR);
+   this.shieldAuraSprite.position.set(birdPoseX - auraR, birdPoseY - auraR);
    this.shieldAuraSprite.setSize(auraR * 2, auraR * 2);
    this.shieldSolidRing.texture = this.textures.shieldRingTexture();
-   this.shieldSolidRing.position.set(game.x - 72, game.y - 72);
+   this.shieldSolidRing.position.set(birdPoseX - 72, birdPoseY - 72);
    this.shieldSolidRing.setSize(144, 144);
    const shieldImg = images.get('shield');
    if (game.shield) {
@@ -1765,7 +1261,7 @@ export class PixiStage {
      sp.visible = true;
      sp.texture = shieldImg ? leafTex : this.textures.featherTexture(i % 2 ? '#d7edab' : '#8fb969');
      sp.anchor.set(0.5);
-     sp.position.set(game.x + Math.cos(a) * r, game.y + Math.sin(a) * r);
+     sp.position.set(birdPoseX + Math.cos(a) * r, birdPoseY + Math.sin(a) * r);
      sp.rotation = a + Math.PI / 2;
      sp.setSize(fw, fh);
     }
@@ -1773,7 +1269,7 @@ export class PixiStage {
     for (const sp of this.shieldLeaves) sp.visible = false;
     this.shieldDashedRing.visible = true;
     this.shieldDashedRing.texture = this.textures.shieldDashedRingTexture();
-    this.shieldDashedRing.position.set(game.x - 54, game.y - 54);
+    this.shieldDashedRing.position.set(birdPoseX - 54, birdPoseY - 54);
     this.shieldDashedRing.setSize(108, 108);
    }
   }
@@ -1781,22 +1277,14 @@ export class PixiStage {
 
   if (game.refuge) this.drawRefuge(
    game.refuge, view.portrait, view.worldTop + view.worldHeight,
-   reduced ? 0 : (game.arrival?.age ?? 0) / ARRIVAL_SECONDS
+   reduced ? 0 : (game.arrival?.age ?? 0) / ARRIVAL_SECONDS,
+   { sceneTime, snow, rain, wind, reduced, low, worldTint }
   );
 
   // Player Chaua
-  const isDefeated = (game.state === 'ended' && !game.won) || game.state === 'impact';
-  const impactProg = game.state === 'impact'
-   ? Math.max(0, Math.min(1, (ACTION_TIMINGS.parrotImpact - (game.impactRemaining || 0)) / ACTION_TIMINGS.parrotRecoil))
-   : (game.state === 'ended' && !game.won ? 1 : 0);
-  const contact = woodContactPosition(game, impactProg, reduced);
-  const arrival = game.arrival && game.refuge && !game.won ? game.arrival : null;
-  const landing = arrival
-   ? refugeLandingPose(arrival.age / ARRIVAL_SECONDS, arrival.fromY, game.x - arrival.offset, game.refuge, reduced)
-   : null;
   const birdAt = probe && probe.deep ? probe.begin('render.bird') : 0;
   this.drawBirdLayer({
-   x: landing?.x ?? contact.x, y: landing?.y ?? contact.y, scale: 1.04,
+   x: birdPoseX, y: birdPoseY, scale: 1.04,
    perched: (game.state === 'ended' && game.won) || landing?.progress === 1,
    cold: winter, angle: landing?.angle ?? game.angle, wing: reduced ? .2 : game.wing,
    time: (game.state === 'impact' || (game.state === 'ended' && game.won)) ? visualTime : sceneTime,
@@ -1804,7 +1292,7 @@ export class PixiStage {
    reaction: landing ? 0 : game.collectPulse, flapImpulse: game.flapImpulse || 0, vy: game.vy || 0, reduced,
    shieldHitAge: game.hit && game.invincible > 0 ? game.hit.age : null,
    defeated: isDefeated, impactProgress: impactProg, turbo: (game.pepper || 0) > 0, pepperFade: game.pepperFade,
-   stamina: game.stamina !== undefined ? game.stamina : 1, won: game.state === 'ended' && game.won,
+   stamina: game.stamina !== undefined ? game.stamina : 1, won: (game.state === 'ended' && game.won) || landing?.progress === 1,
    snow, rain, low, weather: animalWeather
   }, this.birdPair, this.birdHolder, this.birdBlinkHolder, this.birdBlinkEye, this.birdBlinkMask,
    this.birdFxGfx, this.birdReactionSp1, this.birdReactionSp2, this.birdReactionNote, winterDisplayStage, false);
@@ -1825,7 +1313,7 @@ export class PixiStage {
     if(p.shieldShard){
      this.gameplayChipLayer.emit(chipTex,p.x,p.y,p.size/16,.55,p.rotation+Math.PI/2,alpha,0xc3ed97,.5,.5);
     } else if(p.waterImpact){
-     drawWater(this.actorWeatherSink,5,p.x,p.y,p.size,alpha);
+     drawWater(this.actorWeatherSink,Math.min(7,Math.floor((1-alpha)*8)),p.x,p.y,p.size,alpha);
     } else if (p.feather) {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.featherTexture(p.color);
@@ -1836,7 +1324,7 @@ export class PixiStage {
      sp.alpha = alpha;
      sp.tint = 0xffffff;
     } else if (p.chip) {
-     const col = new Color(p.color).toNumber();
+     const col = colorInfo(p.color).rgb;
      if (p.splinter) {
       this.gameplaySplinterLayer.emit(splTex, p.x, p.y, ((p.size * 0.7) / 16), ((p.size * 3.2) / 32), p.rotation, alpha, col, 0.5, 0.5);
      } else {
@@ -1855,12 +1343,12 @@ export class PixiStage {
     } else if (p.puff) {
      const sc = 1 + (1 - p.life / (p.maxLife ?? .28)) * 1.6;
      const rx = Math.max(.1, (p.size || 4) * sc);
-     const col = new Color(p.color);
-     this.gameplayPuffLayer.emit(discTex, p.x, p.y, (rx * 2) / 16, (rx * 1.4) / 16, 0, alpha * col.alpha, col.toNumber(), 0.5, 0.5);
+     const col = colorInfo(p.color);
+     this.gameplayPuffLayer.emit(discTex, p.x, p.y, (rx * 2) / 16, (rx * 1.4) / 16, 0, alpha * col.alpha, col.rgb, 0.5, 0.5);
     } else if (p.spark) {
      const sz = Math.max(.1, p.size || 2);
-     const col = new Color(p.color);
-     this.gameplayPuffLayer.emit(discTex, p.x, p.y, (sz * 2) / 16, (sz * 2) / 16, 0, alpha * col.alpha, col.toNumber(), 0.5, 0.5);
+     const col = colorInfo(p.color);
+     this.gameplayPuffLayer.emit(discTex, p.x, p.y, (sz * 2) / 16, (sz * 2) / 16, 0, alpha * col.alpha, col.rgb, 0.5, 0.5);
     } else {
      const sp = this.gameplaySpritePool.acquire();
      sp.texture = this.textures.leafTexture(p.color, p.color, 8);
@@ -1894,7 +1382,35 @@ export class PixiStage {
   const fgFlash = lightningFlashStrength(sceneTime, storm, reduced);
   if (fgFlash > 0) {
    this.fgLightningGfx.visible = true;
-   this.fgLightningGfx.clear().rect(0, 0, width, height).fill({ color: '#d9eaff', alpha: Math.min(.66, fgFlash * .56) });
+   this.fgLightningGfx.position.set(0, 0);
+   this.fgLightningGfx.setSize(width, height);
+   this.fgLightningGfx.tint = 0xd9eaff;
+   this.fgLightningGfx.alpha = Math.min(.66, fgFlash * .56);
+  }
+
+  // Subtle edge & canopy attack badges while warnings remain active
+  if (game.state === 'playing') {
+   for (let i = 0; i < game.entities.length; i++) {
+    const e = game.entities[i];
+    if (e.kind === 'hawk' && e.warning > 0 && !e.harmless) {
+     const wp = warningPosition(view, e.targetY ?? e.y, 28, 28);
+     const badge = this.warningPool.acquire();
+     badge.position.set(wp.x + 14, wp.y + 14);
+     const sc = reduced ? 1 : .95 + .14 * Math.sin(sceneTime * 11);
+     badge.scale.set(sc, sc);
+     badge.alpha = e.targetLocked ? 1 : .82;
+    } else if (e.kind === 'wood' && e.snake?.phase === 'warning' && e.x >= view.worldLeft + 40 && e.x <= view.worldLeft + view.worldWidth - 20) {
+     const sp = snakeWarningPosition(view, e, 28);
+     const badge = this.warningPool.acquire();
+     badge.position.set(
+      Math.max(view.x + 16, Math.min(view.x + view.w - 16, sp.x + 14)),
+      Math.max(view.y + 16, Math.min(view.y + view.h - 16, sp.y + 14))
+     );
+     const sc = reduced ? 1 : .95 + .14 * Math.sin(sceneTime * 10);
+     badge.scale.set(sc, sc);
+     badge.alpha = .92;
+    }
+   }
   }
 
   if (game.state === 'ended' && game.won) {
@@ -1952,14 +1468,14 @@ export class PixiStage {
    }
    if (snow > .15) drawSnowContact(this.snowSink, x, upper ? y + 4 : y - 2, snow, time, e.id || 0, reduced, low, upper, wind, renderBounds?.gust);
    if (rain > .03 && !reduced) drawSurfaceRainImpacts(this.rainSink, x, upper ? y + 3 : y - 3, rain, time, e.id || 0, low, reduced);
-   if (!upper && e.snake) this.drawSnake(this.snakePool.acquire(), e, reduced, snow, time, low, winter, animalWeather);
+   if (!upper && e.snake) this.drawSnake(this.snakePool.acquire(), e, reduced, snow, time, low, winter, animalWeather, lean);
   }
  }
 
- drawSnake(sp, wood, reduced, snow, time, low, cold, animalWeather) {
+ drawSnake(sp, wood, reduced, snow, time, low, cold, animalWeather, trunkLean = 0) {
   if (!isSnakeA2Ready()) throw new Error('Cobra A2 ainda não carregada.');
   const s = wood.snake, place = snakePlacement(wood);
-  const pose = snakeA2Pose(s, reduced);
+  const pose = snakeA2Pose(s, reduced, this.snakePoseScratch);
   if (!pose) { sp.visible = false; return; }
   const factor = place.factor * snakeA2ArtScale(pose);
   const image = snakeA2Images.get(pose.key);
@@ -1967,13 +1483,14 @@ export class PixiStage {
   const { cell, anchorX, anchorY } = SNAKE_A2_GRID;
   const [sx, sy] = SNAKE_SHEET_DEFS[pose.key].frames[pose.frame].rect;
   const flip = snakeA2NeedsMirror(pose);
+  const leanOffset = trunkLean * (wood.bottom - place.y);
   sp.texture = this.textures.frame(image, sx, sy, cell, cell);
-  sp.position.set(place.x, place.y);
+  sp.position.set(place.x + leanOffset, place.y);
   sp.anchor.set(anchorX / cell, anchorY / cell);
   sp.setSize(cell * factor, cell * factor);
   sp.scale.x = (flip ? -place.facing : place.facing) * Math.abs(sp.scale.x);
   const activePhase = s.phase === 'striking' ? 1 : s.phase === 'windup' ? .70 : s.phase === 'recovering' ? .48 : (s.retreat ? .90 : 0);
-  this.setActorTransform(place.x, place.y, 0, place.facing, 1);
+  this.setActorTransform(place.x + leanOffset, place.y, 0, place.facing, 1);
   this.actorWeatherSink.worldMode = false;
   animalWeather?.actor(this.actorWeatherSink, {
    id: `snake:${wood.id}`,
@@ -1992,9 +1509,10 @@ export class PixiStage {
   }
  }
 
- drawRefuge(refuge, portrait, viewBottom = HEIGHT, landing = 0) {
+ drawRefuge(refuge, portrait, viewBottom = HEIGHT, landing = 0, weather = {}) {
   const art = images.get('flock-refuge');
   if (!art) return;
+  const { sceneTime = 0, snow = 0, rain = 0, wind = 0, reduced = false, low = false, worldTint = 0xffffff } = weather;
   const width = portrait ? 455 : 500;
   const scale = width / art.width;
   const split = Math.round(art.height * REFUGE_TRUNK_SPLIT);
@@ -2005,41 +1523,55 @@ export class PixiStage {
   sprite.texture = this.textures.frame(art, 0, 0, art.width, split);
   sprite.position.set(x, y);
   sprite.setSize(width, split * scale);
+  sprite.tint = worldTint;
   sprite.visible = true;
-  // Extend the bare trunk below the illustrated branches without distorting the flock.
+  // Tile mirrored bark texture seamlessly below branches instead of stretching lower pixels.
   const trunk = this.refugeTrunk;
-  trunk.texture = this.textures.frame(art, 0, split, art.width, art.height - split);
+  const trunkH = Math.max((art.height - split) * scale, viewBottom + 40 - trunkY);
+  const trunkTex = this.textures.mirroredTile(art, 'refuge-trunk', 0, split, art.width, art.height - split, false);
+  trunk.texture = trunkTex;
   trunk.position.set(x, trunkY);
-  trunk.setSize(width, Math.max((art.height - split) * scale, HEIGHT + 40 - trunkY));
+  trunk.width = art.width;
+  trunk.height = Math.max(1, trunkH / scale);
+  trunk.scale.set(scale, scale);
+  trunk.tint = worldTint;
   trunk.visible = true;
 
   const foliage = images.get('refuge-foliage');
   if (foliage) {
    const shrub = this.refugeFoliage;
    shrub.texture = this.textures.entry(foliage).full;
-   shrub.position.set(x + width * .60 - 118, viewBottom - 95);
+   shrub.position.set(x + width * .60, viewBottom + 23);
    shrub.setSize(236, 118);
+   shrub.rotation = reduced ? 0 : wind * .045 * Math.sin(sceneTime * 2.4);
+   shrub.tint = worldTint;
    shrub.visible = true;
   }
+
+  if (snow > .15) drawSnowContact(this.snowSink, refuge.x, refuge.y + 4, snow, sceneTime, 901, reduced, low, false, wind);
+  if (rain > .03 && !reduced) drawSurfaceRainImpacts(this.rainSink, refuge.x, refuge.y + 4, rain, sceneTime, 901, low, reduced);
 
   const atlas = images.get('chaua-atlas');
   if (!atlas) return;
   const nod = Math.max(0,Math.min(1,(landing-.72)/.25));
-  const wave = Math.max(0,Math.min(1,(landing-.80)/.20));
+  const wave = landing >= .80 ? Math.max(0,Math.min(1,(landing-.80)/.20)) : 0;
+  const idleFlap = !reduced && landing > .15 && landing < .78 ? ((Math.sin(sceneTime * 5.2) > .78) ? 11 : 12) : 12;
   const waveFrame = FLOCK_WING_FRAMES[Math.min(FLOCK_WING_FRAMES.length-1,Math.floor(wave*FLOCK_WING_FRAMES.length))];
   for (let i=0;i<this.refugeFlock.length;i++){
    const [u,v,direction] = FLOCK_PERCHES[i];
    const bird = this.refugeFlock[i];
-   const frameIndex=i===0?12:waveFrame;
+   const frameIndex = i===0 ? idleFlap : (wave > 0 ? waveFrame : 12);
    const frame = SPRITES.chaua.frames[frameIndex];
    const [footX,footY]=FLOCK_FOOT_ANCHORS[frameIndex];
    const [sx,sy,sw,sh] = frame.rect;
    bird.texture = this.textures.frame(atlas,sx,sy,sw,sh);
    bird.anchor.set(footX/sw,footY/sh);
-   bird.position.set(x+width*u,y+art.height*scale*v);
+   const bob = reduced ? 0 : Math.sin(sceneTime * 2.2 + i * 1.4) * 1.6;
+   bird.position.set(x+width*u,y+art.height*scale*v + bob);
    bird.setSize(width*.24,width*.24);
    bird.scale.x = Math.abs(bird.scale.x)*direction;
-   bird.rotation = i===0 ? .22*Math.sin(Math.PI*nod)**2 : 0;
+   bird.rotation = i===0 ? (.22*Math.sin(Math.PI*nod)**2 + (reduced ? 0 : Math.sin(sceneTime * 1.7) * .025)) : 0;
+   bird.tint = worldTint;
    bird.visible = true;
   }
  }
@@ -2055,25 +1587,29 @@ export class PixiStage {
   slot.holder.rotation = cAngle + pres.angle + (strike === 0 && !reduced ? hawkWindupPitch(e,playerX) : 0);
   slot.orbitStars.visible = false;
 
+  let drewAction = false;
   if (action) {
    const sheetImg = actionSheets.get(action.sheet);
    const def = ACTION_SHEET_DEFS[action.sheet];
-   if (!sheetImg || !def) throw new Error(`Required action atlas is not ready: ${action.sheet}`);
-   const active = (action.blend ?? 0) < .5 ? action.frame : (action.next ?? action.frame);
-   const idx = Math.min(def.frames.length - 1, Math.max(0, Math.floor(active)));
-   const [sx, sy] = def.frames[idx].rect;
-   this.drawActorFrames(slot.pair, sheetImg, [sx, sy, def.cell, def.cell], null, 0, -HAWK_ART.size / 2, -HAWK_ART.size / 2, HAWK_ART.size, HAWK_ART.size);
-  } else {
+   if (sheetImg && def) {
+    const active = (action.blend ?? 0) < .5 ? action.frame : (action.next ?? action.frame);
+    const idx = Math.min(def.frames.length - 1, Math.max(0, Math.floor(active)));
+    const [sx, sy] = def.frames[idx].rect;
+    this.drawActorFrames(slot.pair, sheetImg, [sx, sy, def.cell, def.cell], null, 0, -HAWK_ART.size / 2, -HAWK_ART.size / 2, HAWK_ART.size, HAWK_ART.size);
+    drewAction = true;
+   }
+  }
+  if (!drewAction) {
    const atlas = images.get('hawk-atlas');
    const data = SPRITES.hawk;
    const fA = data.frames[clip.frame], fB = data.frames[clip.next];
    const k = HAWK_ART.atlasScale;
    this.drawActorFrames(slot.pair, atlas, fA.rect, fB.rect, clip.blend, -fA.anchor[0] * k, -fA.anchor[1] * k, fA.rect[2] * k, fA.rect[3] * k);
-   if (e.retreat && !reduced) {
-    slot.orbitStars.visible = true;
-    slot.orbitStars.clear();
-    this.drawOrbitingStars(slot.orbitStars, -35, -60, 110, time);
-   }
+  }
+  if (e.retreat && (!reduced || e.dazed)) {
+   slot.orbitStars.visible = true;
+   slot.orbitStars.clear();
+   this.drawOrbitingStars(slot.orbitStars, drewAction ? -24 : -35, drewAction ? -48 : -60, 110, reduced ? .2 : time);
   }
 
   this.setActorTransform(e.x, e.y + pres.offsetY, slot.holder.rotation, 1, 1);
@@ -2112,14 +1648,23 @@ export class PixiStage {
 
    const frame = reduced ? 0 : Math.floor(Math.max(0, time) * 7 + e.id) % 4;
    const rect = RUNTIME_ART.foods.frames[food.slot][frame];
-   const mesh = this.wetFruitPool.acquire();
-   const tex = this.textures.entry(atlas).full;
-   const frost = snow > 0 ? 1 : 0;
-   const wetness = frost > 0 ? 0 : Math.min(1, Math.max(0, wet));
-   mesh.setFrame(tex, rect, wetness, frost);
-   mesh.position.set(e.x - 30 * pulse, e.y + (float - 30) * pulse);
-   mesh.scale.set(60 * pulse, 60 * pulse);
-   mesh.alpha = 1;
+   const frost = Math.min(1, Math.max(0, snow));
+   const wetness = frost > 0.005 ? 0 : Math.min(1, Math.max(0, wet));
+   if (wetness <= 0.005 && frost <= 0.005) {
+    const sp = this.fruitSpritePool.acquire();
+    sp.texture = this.textures.frame(atlas, rect[0], rect[1], rect[2], rect[3]);
+    sp.position.set(e.x - 30 * pulse, e.y + (float - 30) * pulse);
+    sp.setSize(60 * pulse, 60 * pulse);
+    sp.alpha = 1;
+    sp.tint = 0xffffff;
+   } else {
+    const mesh = this.wetFruitPool.acquire();
+    const tex = this.textures.entry(atlas).full;
+    mesh.setFrame(tex, rect, wetness, frost);
+    mesh.position.set(e.x - 30 * pulse, e.y + (float - 30) * pulse);
+    mesh.scale.set(60 * pulse, 60 * pulse);
+    mesh.alpha = 1;
+   }
 
    if (!reduced && !low) {
     const sa = time * 2.5 + e.id * 1.5;
@@ -2196,87 +1741,21 @@ export class PixiStage {
  }
 
  ensurePortraitNodes() {
-  if (this.portraitRoot) return;
-  this.portraitRoot = new Container();
-  this.portraitHolder = new Container();
-  this.portraitPair = createActorPair(this.portraitHolder);
-  this.portraitBlinkHolder = new Container();
-  this.portraitBlinkEye = new Sprite();
-  this.portraitBlinkMask = new Graphics();
-  this.portraitBlinkHolder.addChild(this.portraitBlinkEye, this.portraitBlinkMask);
-  this.portraitBlinkHolder.mask = this.portraitBlinkMask;
-  this.portraitFxGfx = new Graphics();
-  this.portraitNotePair = createTextPair(18);
-  this.portraitSparkle1 = new Sprite();
-  this.portraitSparkle2 = new Sprite();
-  this.portraitHolder.addChild(
-   this.portraitBlinkHolder,
-   this.portraitFxGfx,
-   this.portraitNotePair.container,
-   this.portraitSparkle1,
-   this.portraitSparkle2
-  );
-  this.portraitRoot.addChild(this.portraitHolder);
+  ensureStagePortraitNodes(this, TreeSideView);
  }
 
  renderPortrait(targetCanvas, props) {
-  if (!targetCanvas || this.gpu.gl?.isContextLost()) return false;
-  const width = targetCanvas.width, height = targetCanvas.height;
-  if (!width || !height) return false;
-  this.ensurePortraitNodes();
-  if (!this.portraitTexture || this.portraitTexture.width !== width || this.portraitTexture.height !== height) {
-   this.portraitTexture?.destroy(true);
-   this.portraitTexture = RenderTexture.create({ width, height, resolution: 1, antialias: true });
-  }
-  this.portraitRoot.scale.set(width / 150, height / 105);
-  this.drawBirdLayer(
-   props,
-   this.portraitPair,
-   this.portraitHolder,
-   this.portraitBlinkHolder,
-   this.portraitBlinkEye,
-   this.portraitBlinkMask,
-   this.portraitFxGfx,
-   this.portraitSparkle1,
-   this.portraitSparkle2,
-   this.portraitNotePair,
-   WINTER_CAP_ART.stages,
-   false
-  );
-  this.gpu.render({
-   container: this.portraitRoot,
-   target: this.portraitTexture,
-   clear: true,
-   clearColor: [0, 0, 0, 0]
-  });
-  const { pixels } = this.gpu.extract.pixels(this.portraitTexture);
-  unpremultiplyAlpha(pixels);
-  const ctx = targetCanvas.getContext('2d');
-  if (!ctx) return false;
-  const img = ctx.createImageData(width, height);
-  img.data.set(pixels);
-  ctx.putImageData(img, 0, 0);
-  return true;
+  return renderStagePortrait(this, targetCanvas, props, TreeSideView);
  }
 
  dispose() {
-  for (const pool of this.trackedPools) pool.destroy();
-  this.bgSnowLayer.destroy();
-  this.seasonParticlesLayer.destroy();
-  this.bgRainLayer.destroy();
-  this.rainRipplesLayer.destroy();
-  this.dustLayer.destroy();
-  this.treeSnowContactsLayer.destroy();
-  this.treeRainImpactsLayer.destroy();
-  this.treeDripsLayer.destroy();
-  this.actorSnowLayer.destroy();
-  this.actorWaterLayer.destroy();
-  this.breathLayer.destroy();
-  this.gameplayPuffLayer.destroy();
-  this.gameplayChipLayer.destroy();
-  this.gameplaySplinterLayer.destroy();
-  this.fgRainLayer.destroy();
-  this.fgSnowLayer.destroy();
+  for (const pool of this.trackedPools) {
+   pool.items.length = 0;
+  }
+  for (const layer of this.particleLayers) {
+   layer.resetTextures();
+   layer.pool.length = 0;
+  }
   this.wetFruitGeometry.destroy();
   this.portraitTexture?.destroy(true);
   this.portraitTexture = null;

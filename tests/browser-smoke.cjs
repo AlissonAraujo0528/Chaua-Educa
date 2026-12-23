@@ -111,6 +111,7 @@ async function begin(page, name = 'Guardião da mata') {
         await page.locator('#open-guide').click(); await page.locator('#guide-dialog').waitFor({state:'visible'});
         await page.keyboard.press('Escape'); assert.equal(await page.locator('#guide-dialog').isVisible(),false);
         await page.locator('#inputPlayer').fill('Guardião da mata');
+        await page.locator('input[name=mode][value=aventura]').check();
         await page.locator('#btnStart').click();
         // Repeated submits during countdown cannot reset the run or its identity.
         assert.equal(await page.evaluate(async()=>{
@@ -161,7 +162,7 @@ async function begin(page, name = 'Guardião da mata') {
         await model(page,g=>{g.score=42;g.end(false,'Você encostou na cobra do galho.');});
         await page.locator('#result-dialog').waitFor({state:'visible'});
         assert.match(await page.locator('#result-reason').innerText(),/cobra/);
-        await page.waitForTimeout(700); assert.equal(await page.locator('#result-score').innerText(),'42');
+        await page.waitForFunction(()=>document.querySelector('#result-score')?.textContent==='42');
         await page.locator('#result-ranking').click();
         assert.match(await page.locator('#ranking-body').innerText(),/Guardião da mata/);
         await page.locator('[data-board=legacy]').click();

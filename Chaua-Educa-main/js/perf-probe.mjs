@@ -37,7 +37,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
  const params=new URLSearchParams(location.search);
  const budget=frameBudget(params.get('perf-hz')==='120'?120:60);
  const build=readBuildProvenance({probeServer:true});
- const resultDownloads=document.querySelectorAll('[data-match-download]');
+ const resultDownloads=/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-match-download]'));
  const panel=document.createElement('div');
  panel.id='chaua-qa-panel';
  panel.style.cssText='position:fixed;z-index:99999;bottom:8px;left:8px;max-width:calc(100vw - 16px);padding:8px;border-radius:9px;background:#122d24e8;color:#fff;font:12px/1.4 system-ui;box-shadow:0 4px 14px #0006;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
@@ -68,7 +68,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
  }
  level.value=params.get('perf-level')==='deep'?'deep':'normal';
  level.style.cssText='font:inherit;border-radius:5px;padding:5px;';
- const replay=start.cloneNode(false);replay.textContent='Executar voo de referência';
+ const replay=/** @type {HTMLButtonElement} */ (start.cloneNode(false));replay.textContent='Executar voo de referência';
  panel.append(label,level,start,stop);
  if(replayLaunch)panel.append(replay);
  panel.append(switchA,switchB,exitLink);
@@ -174,7 +174,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
    provenance:{gameVersion:GAME_VERSION,assetVersion,diagnosticRevision:'flight-benchmark-2',
     host:location.host,path:location.pathname,...build},
    collectedAt:new Date().toISOString(),
-   device:{userAgent:navigator.userAgent,deviceMemoryGiB:navigator.deviceMemory??null,
+   device:{userAgent:navigator.userAgent,deviceMemoryGiB:/** @type {any} */ (navigator).deviceMemory??null,
     logicalCores:navigator.hardwareConcurrency??null,screen:[screen.width,screen.height],
     viewport:[innerWidth,innerHeight],devicePixelRatio,canvas:[renderer.canvas.width,renderer.canvas.height]},
    frameBudget:budget,windowTimebase:'flight-seconds',replay:replayResult,
@@ -234,7 +234,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
   };
   // Diagnostic data stays local; browsers may require a user gesture
   // to actually download after death, victory or interruption.
-  window.__CHAUA_LAST_LOG__=lastReport;
+  /** @type {any} */ (window).__CHAUA_LAST_LOG__=lastReport;
   for(const button of resultDownloads)button.hidden=false;
   start.disabled=false;stop.disabled=false;level.disabled=false;replay.disabled=false;
   const outcome=replayResult?(replayResult.completed?'Voo de referência concluído':'Voo de referência incompleto'):'Concluído ('+reason+')';
@@ -310,7 +310,7 @@ export function mountPerformanceProbe({game,quality,renderer,replayLaunch=null,g
    hasPlayed=true;
    framesSinceResume++;
   }
-  const heapBytes=forensics.deep&&eligible?performance.memory?.usedJSHeapSize:undefined;
+  const heapBytes=forensics.deep&&eligible?/** @type {any} */ (performance).memory?.usedJSHeapSize:undefined;
   const hasHeap=Number.isFinite(heapBytes);
   if(eligible&&previous>0&&samples.length<MAX_FRAMES){
    const dt=now-previous;

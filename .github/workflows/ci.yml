@@ -36,6 +36,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
       - run: node scripts/verify-current-spritesheets.cjs
       - run: npm test
       - run: node scripts/calibrate-climate-journey.mjs

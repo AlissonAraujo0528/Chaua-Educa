@@ -62,11 +62,11 @@ test('render paths bind authored art into Pixi textures for home, flight, obstac
  r.setQuality('low');r.game(g,false);assert.equal(r.dpr,1);
  stage.drawHawk(stage.hawkPool.acquire()._slot,actor,1,false,0,0,false,0,stage.animalWeather,2);
  const usedUrls=[...images.values(),...actionSheets.values()].filter(img=>stage.textures.entries.has(img)).map(img=>img.url);
- for(const name of ['forest','chaua-atlas','hawk-atlas','shield','feather'])
-  assert.ok(usedUrls.some(url=>url.endsWith(`/${name}.webp`)),`${name} must be rendered`);
- assert.ok(usedUrls.some(url=>url.endsWith('/tree-variants.webp')));
- assert.ok(usedUrls.some(url=>url.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
- assert.ok(usedUrls.some(url=>url.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
+ for(const name of ['spring-far','spring-mid','spring-floor','chaua-atlas','hawk-atlas','shield','feather'])
+  assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith(`/${name}.webp`)),`${name} must be rendered`);
+ assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith('/tree-variants.webp')));
+ assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith('/parrot/fly/flight.webp')), 'official parrot flight must render');
+ assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith('/hawk/fly/flight.webp')), 'official hawk flight must render');
  assert.ok(usedUrls.some(url=>new URL(url).pathname.endsWith('/hawk/animations/strike.webp')));
  assert.equal(images.size,STARTUP_ASSET_KEYS.length);
 });

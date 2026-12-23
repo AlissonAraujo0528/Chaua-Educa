@@ -10,21 +10,23 @@ import {challengeAt} from './challenge.mjs';
 import { VisualQuality } from './quality.mjs';
 import { activeProbe } from './perf-hooks.mjs';
 import { PERF_AB_VARIANT, buildPerfTestUrl } from './perf-ab.mjs';
-import { LESSONS, resultAdvice, tutorialInstruction } from './tutorial.mjs';
+import { resultAdvice, tutorialInstruction } from './tutorial.mjs';
 import { MISSIONS, completedMissions, progressTitle, renderMissions } from './missions.mjs';
 import { ENTRIES, discoveriesFor, renderCollection } from './collection.mjs';
-import { journeyRain, journeyStorm, journeyWind, getWeatherMode, setWeatherMode } from './weather.mjs';
+import { journeyRain, journeyStorm, journeyWind, getWeatherMode } from './weather.mjs';
 import { FlightInput } from './input.mjs';
 import { isMobileFlightDevice, requestFlightLandscape, releaseFlightLandscape } from './flight-orientation.mjs';
 import { ForestAudio } from './audio.mjs';
+import {initWeatherControls, createHudDom} from './hud-dom.mjs';
 import { SOURCES } from './questions.mjs';
 import { FOODS } from './foods.mjs';
 import DB from './database.js';
-import { Game, FlightClock, HEIGHT, STAGES } from './engine.mjs';
+import { Game, FlightClock, STAGES } from './engine.mjs';
 import {journeyProgress} from './journey.mjs';
 import {GAME_VERSION} from './version.mjs';
 import { Renderer } from './render.mjs';
 
+/** @returns {any} */
 const $ = selector => document.querySelector(selector);
 const app = $('#app');
 let betaRuntime=null,betaLoad=null;
@@ -50,36 +52,48 @@ const forestCanvas=$('#forest');
 let pixiScene=null,backendError=null;
 let graphicsBlocked=false;
 const graphicsWaitingMessage='O contexto gráfico foi perdido. Aguarde a imagem voltar ou recarregue a página.';
-try{
-    const {createPixiRenderer}=await import('./pixi-renderer.mjs');
-    pixiScene=await createPixiRenderer(forestCanvas,{
-        background:true,
-        quality:quality.level,
-        onContextLost(){
-            setGraphicsBlocked(true,graphicsWaitingMessage);
-            if(['playing','countdown','arrival'].includes(game.state))pauseFlight(graphicsWaitingMessage);
-        },
-        onContextRestored(){
-            sceneDirty=true;
-        }
-    });
-}catch(error){
-    pixiScene?.dispose();pixiScene=null;
-    backendError=String(error.message||error);
-    console.error('Falha ao inicializar Pixi WebGL',error);
-}
 const renderer = new Renderer(forestCanvas,null);
-if(pixiScene)renderer.pixiScene=pixiScene;
-renderer.flightBackend=pixiScene?'pixi-webgl':'pixi-webgl-failed';
+renderer.flightBackend='pixi-webgl';
 renderer.flightBackendError=backendError;
 renderer.homeMobileLayout=mobileDevice;
+let pixiBootPromise=null;
+function ensurePixiScene(){
+ if(pixiScene)return Promise.resolve(pixiScene);
+ if(pixiBootPromise)return pixiBootPromise;
+ pixiBootPromise=import('./pixi-renderer.mjs').then(({createPixiRenderer})=>createPixiRenderer(forestCanvas,{
+  background:true,
+  quality:quality.level,
+  onContextLost(){
+   setGraphicsBlocked(true,graphicsWaitingMessage);
+   if(['playing','countdown','arrival'].includes(game.state))pauseFlight(graphicsWaitingMessage);
+  },
+  onContextRestored(){
+   sceneDirty=true;
+  }
+ })).then(scene=>{
+  pixiScene=scene;
+  renderer.pixiScene=scene;
+  renderer.flightBackend=scene?'pixi-webgl':'pixi-webgl-failed';
+  return scene;
+ }).catch(error=>{
+  pixiScene?.dispose();pixiScene=null;
+  renderer.pixiScene=null;
+  renderer.flightBackend='pixi-webgl-failed';
+  backendError=String(error.message||error);
+  renderer.flightBackendError=backendError;
+  console.error('Falha ao inicializar Pixi WebGL',error);
+  return null;
+ });
+ return pixiBootPromise;
+}
 // Deterministic seed for controlled winter A/B/C tests; normal gameplay is random.
 const diagnosticParams=new URLSearchParams(location.search);
 const diagnosticLink=diagnosticParams.get('perf-test')==='1';
 const autoMatchPerformance=!diagnosticLink&&DB.readObject(MATCH_PERF_SETTING,true)!==false;
+const buildProvenanceState=readBuildProvenance({probeServer:diagnosticLink});
 const matchPerformance=new MatchPerformance({enabled:autoMatchPerformance,
-    buildProvenance:readBuildProvenance({probeServer:autoMatchPerformance})});
-const matchDownloadButtons=document.querySelectorAll('[data-match-download]');
+    buildProvenance:buildProvenanceState});
+const matchDownloadButtons=/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-match-download]'));
 
 const seedQuery=diagnosticParams.get('test-seed');
 let benchmarkFlight=null;
@@ -135,7 +149,22 @@ function applyVisualQuality() {
 applyVisualQuality();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const dialogs = [...document.querySelectorAll('dialog')];
-let player = '', selectedMode = 'aventura', previousState = '', board = 'aventura';
+const DEV_DIAGNOSTICS_SETTING = 'chaua-dev-diagnostics';
+function diagnosticsEnabled(){return diagnosticLink||DB.readObject(DEV_DIAGNOSTICS_SETTING,false)===true;}
+const savedPlayer = DB.readObject('chaua-last-player', '');
+const savedMode = DB.readObject('chaua-last-mode', 'tranquilo');
+let player = typeof savedPlayer === 'string' ? savedPlayer.trim().slice(0, 24) : '';
+let selectedMode = savedMode === 'aventura' ? 'aventura' : 'tranquilo';
+let previousState = '', board = selectedMode;
+{
+    const input = $('#inputPlayer');
+    if (input && player && !input.value) {
+        input.value = player;
+        $('#name-count').textContent = `${player.length}/24`;
+    }
+    const modeRadio = /** @type {HTMLInputElement | null} */ (document.querySelector(`input[name=mode][value="${selectedMode}"]`));
+    if (modeRadio) modeRadio.checked = true;
+}
 let returnToMissionsResult = false;
 let returnToResult = false, lastTime = 0, toastUntil = 0, pointsUntil = 0, scoreAnim = null;
 let resultAnimation = null, soundOn = true, audioInterrupted = false;
@@ -154,10 +183,11 @@ forestAudio.setVolume(DB.readObject('chaua-volume',.7));
 function sound(type) { forestAudio.setEnabled(soundOn);if(!audioInterrupted&&!document.hidden)forestAudio.play(type); }
 
 function toast(text) {
+    hudText('#screen-reader-status', text);
     hudText('#toast', text);
+    if (hud('#hud')?.hidden) return;
     hudClass('#toast', 'visible', true);
     toastUntil = game.elapsed + 3;
-    hudText('#screen-reader-status', text);
 }
 
 export const game = new Game({ onEvent(event) {
@@ -238,8 +268,8 @@ function resize() {
     lastOrientation=orientation;
     if(!benchmarkFlight){
         const view = renderer.getViewport();
-        game.viewWidth = Math.max(960, Math.ceil(view.worldLeft + view.worldWidth));
-        game.viewLeft = Math.floor(view.worldLeft);
+        /** @type {any} */ (game).viewWidth = Math.max(960, Math.ceil(view.worldLeft + view.worldWidth));
+        /** @type {any} */ (game).viewLeft = Math.floor(view.worldLeft);
     }
     needsResize=false;sceneDirty=true;
     if(resizeProbe)resizeProbe.end('ui.resize',resizeAt);
@@ -254,7 +284,8 @@ const layoutObserver=new ResizeObserver(()=>{
 layoutObserver.observe(app);
 layoutObserver.observe($('#forest'));
 layoutObserver.observe($('.home-preview'));
-window.addEventListener('resize', resize);
+const requestResize = () => { needsResize = true; sceneDirty = true; };
+window.addEventListener('resize', requestResize);
 // Keep the WebGL surface at its normal size while the keyboard is open.
 const homeMenu = $('#home');
 homeMenu.addEventListener('scroll',()=>{needsResize=true;},{passive:true});
@@ -321,11 +352,14 @@ function openDialog(id) {
     if(dialog.open)return;
     const probe=activeProbe,at=probe?probe.begin('ui.dialogOpen'):0;
     dialog.showModal(); resetPanelScroll(dialog); sceneDirty=true;
+    const heading=dialog.querySelector('h2, h1, #question-text')?.textContent?.trim();
+    const live=$('#dialog-live-status');
+    if(live)live.textContent=heading||'';
     if(probe)probe.end('ui.dialogOpen',at,{dialog:id});
 }
 
 function settleOpeningViewport() {
-    return new Promise(resolve=>{
+    return /** @type {Promise<void>} */ (new Promise(resolve=>{
         const started=performance.now();let changedAt=started,lastSize='',frame;
         const finish=()=>{clearTimeout(limit);cancelAnimationFrame(frame);resolve();};
         const check=()=>{
@@ -335,7 +369,7 @@ function settleOpeningViewport() {
             frame=requestAnimationFrame(check);
         };
         const limit=setTimeout(finish,1500);frame=requestAnimationFrame(check);
-    });
+    }));
 }
 // Start only after the optional browser orientation request. This prevents
 // the normal resize-on-rotation safeguard from pausing the countdown itself.
@@ -343,7 +377,7 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
     training = training === true;
     if(openingFlight || graphicsBlocked || pixiScene?.isContextLost || !assetsReady || !['menu','ended','trained'].includes(game.state)) return;
     openingFlight = true;
-    if(mobileDevice)document.activeElement?.blur();
+    if(mobileDevice)/** @type {HTMLElement | null} */ (document.activeElement)?.blur?.();
     const mobile = isMobileFlightDevice(navigator, screen, matchMedia('(pointer: coarse)').matches);
     const wasFullscreen = document.fullscreenElement;
     const wasLandscape = innerWidth > innerHeight;
@@ -371,7 +405,7 @@ function start(training = false, checkpoint = null, benchmark = null) {
     if (!assetsReady || !['menu','ended','trained'].includes(game.state)) return;
     const leavingBenchmark=benchmarkFlight&&!benchmark;
     benchmarkFlight=benchmark;
-    game.cosmeticRandom=benchmark?seededRandom(benchmark.fixture.seed ^ 0xa5b35705):null;
+    /** @type {any} */ (game).cosmeticRandom=benchmark?seededRandom(benchmark.fixture.seed ^ 0xa5b35705):null;
     closeDialogs(); clearInputs(); flightCues.reset(); $('#flight-alert').textContent='';
     cancelAnimationFrame(resultAnimation);
     // Reassess the quality profile before the layout-changing in-flight class.
@@ -386,13 +420,13 @@ function start(training = false, checkpoint = null, benchmark = null) {
     flightLearning=createFlightLearning(checkpoint?.stage??0);learningReturnFocus=null;
     if(benchmark){
         const {mode,seed,worldWidth}=benchmark.fixture;
-        game.viewWidth=worldWidth;game.viewLeft=0;
+        /** @type {any} */ (game).viewWidth=worldWidth;/** @type {any} */ (game).viewLeft=0;
         game.start(mode,[],seed);
     }else{
         if(leavingBenchmark){
             const view=renderer.getViewport();
-            game.viewWidth=Math.max(960,Math.ceil(view.worldLeft+view.worldWidth));
-            game.viewLeft=Math.floor(view.worldLeft);
+            /** @type {any} */ (game).viewWidth=Math.max(960,Math.ceil(view.worldLeft+view.worldWidth));
+            /** @type {any} */ (game).viewLeft=Math.floor(view.worldLeft);
         }
         if(training)game.startTutorial();
         else if(checkpoint){selectedMode='tranquilo';game.resumeChapter(checkpoint,DB.reviewTopics(player));}
@@ -423,7 +457,7 @@ function home() {
 }
 
 
-const fullscreenButtons=[...document.querySelectorAll('.fullscreen-toggle')];
+const fullscreenButtons=/** @type {HTMLElement[]} */ ([...document.querySelectorAll('.fullscreen-toggle')]);
 let changingFullscreen=false;
 function syncFullscreenControls(){
     const active=document.fullscreenElement===app;
@@ -479,50 +513,10 @@ syncFullscreenControls();
 // Install menu controls exactly ONCE per page load, not whenever home() runs.
 // Re-registering from home() caused a dead first-click and stacked listeners
 // after returning from gameplay.
-const WEATHER_MODES = [
-    { id: 'auto', label: 'Automático 🍃', icon: '🌤️' },
-    { id: 'summer', label: 'Sol de Verão ☀️', icon: '☀️' },
-    { id: 'storm', label: 'Tempestade & Relâmpagos ⚡', icon: '⚡' },
-    { id: 'rain', label: 'Chuva da Mata 🌧️', icon: '🌧️' },
-    { id: 'winter', label: 'Inverno & Neve ❄️', icon: '❄️' },
-    { id: 'autumn', label: 'Outono & Vento 🍂', icon: '🍂' },
-    { id: 'spring', label: 'Primavera & Flores 🌸', icon: '🌸' }
-];
-
-const btnWeather = $('#btn-weather-quick');
-const weatherSelect = $('#weather-mode');
-
-function updateWeatherUI() {
-    const cur = getWeatherMode();
-    const m = WEATHER_MODES.find(w => w.id === cur) || WEATHER_MODES[0];
-    if (btnWeather) {
-        btnWeather.textContent = m.icon;
-        btnWeather.title = `Clima atual: ${m.label} (clique para alternar)`;
-    }
-    if (weatherSelect) weatherSelect.value = cur;
-    sceneDirty = true;
-}
-
-if (btnWeather) {
-    btnWeather.addEventListener('click', () => {
-        const cur = getWeatherMode();
-        const idx = WEATHER_MODES.findIndex(w => w.id === cur);
-        const next = WEATHER_MODES[(idx + 1) % WEATHER_MODES.length];
-        setWeatherMode(next.id);
-        updateWeatherUI();
-        toast(`Clima: ${next.label}`);
-    });
-}
-
-if (weatherSelect) {
-    weatherSelect.addEventListener('change', event => {
-        setWeatherMode(event.target.value);
-        updateWeatherUI();
-    });
-}
-
-
-updateWeatherUI();
+initWeatherControls($, {
+    onDirty: () => { sceneDirty = true; },
+    onToast: msg => toast(msg)
+});
 
 $('#inputPlayer').addEventListener('input', event => {
     const value = event.target.value;
@@ -536,6 +530,8 @@ $('#start-form').addEventListener('submit', event => {
     player = $('#inputPlayer').value.trim();
     if (player.length < 3 || player.length > 24) { $('#inputPlayer').setCustomValidity('Use de 3 a 24 caracteres no seu nome.'); $('#inputPlayer').reportValidity(); return; }
     selectedMode = $('input[name=mode]:checked').value;
+    DB.writeObject('chaua-last-player', player);
+    DB.writeObject('chaua-last-mode', selectedMode);
     sound('fruit'); void launchFlight();
 });
 function updateChapterButtons(){
@@ -545,12 +541,17 @@ function updateChapterButtons(){
     $('#continue-chapter-menu').disabled=graphicsBlocked||!assetsReady;
     if(checkpoint)$('#continue-chapter-menu').textContent=`Retomar trecho ${checkpoint.stage+1} · ${STAGES[checkpoint.stage]}`;
 }
-for(const radio of document.querySelectorAll('input[name=mode]'))radio.addEventListener('change',updateChapterButtons);
+for(const radio of document.querySelectorAll('input[name=mode]'))radio.addEventListener('change',()=>{
+    DB.writeObject('chaua-last-mode',$('input[name=mode]:checked').value);
+    updateChapterButtons();
+});
 $('#continue-chapter-menu').addEventListener('click',()=>{
     if(game.state!=='menu')return;
     const name=$('#inputPlayer').value.trim(),checkpoint=DB.chapterCheckpoint(name);
     if(!checkpoint||name.length<3||name.length>24||$('input[name=mode]:checked').value!=='tranquilo')return;
-    player=name;selectedMode='tranquilo';void launchFlight(false,checkpoint);
+    player=name;selectedMode='tranquilo';
+    DB.writeObject('chaua-last-player',player);DB.writeObject('chaua-last-mode','tranquilo');
+    void launchFlight(false,checkpoint);
 });
 $('#continue-chapter-result').addEventListener('click',()=>{
     const checkpoint=selectedMode==='tranquilo'?DB.chapterCheckpoint(player):null;
@@ -586,22 +587,30 @@ $('#flap-button').addEventListener('click', event => { if (event.detail === 0) {
 window.addEventListener('keydown', event => {
     if(event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
     if (game.state === 'quiz') {
-        if(game.observationOpen||event.target?.closest?.('input,select,textarea,[contenteditable="true"]'))return;
+        if(game.observationOpen||/** @type {Element | null} */ (event.target)?.closest?.('input,select,textarea,[contenteditable="true"]'))return;
         if (['v', 'f'].includes(event.key.toLowerCase()) && !event.repeat) { event.preventDefault(); answer(event.key.toLowerCase() === 'v'); }
         return;
     }
     if (!['playing', 'countdown','arrival'].includes(game.state)) return;
     if (['Escape', 'p', 'P'].includes(event.key) && !event.repeat) { event.preventDefault(); pauseFlight(); return; }
     if(nativeKeyboardTarget(event.target)&&event.target!==$('#flap-button'))return;
+    if (event.key === 'Enter' && event.target === $('#flap-button')) { event.preventDefault(); if (!event.repeat) hold('EnterButton'); return; }
     if (['ArrowUp', 'Space'].includes(event.code)) { event.preventDefault(); if (!event.repeat) hold(event.code); }
 });
-window.addEventListener('keyup', event => { if (['ArrowUp', 'Space'].includes(event.code)) release(event.code); });
+window.addEventListener('keyup', event => {
+    if (event.code === 'Enter' || event.key === 'Enter') release('EnterButton');
+    if (['ArrowUp', 'Space'].includes(event.code)) release(event.code);
+});
 function autoPause() { audioInterrupted=true; pauseFlight('Você saiu do jogo. O voo está seguro e pausado; continue quando estiver pronto.'); forestAudio.update('paused',false,game.elapsed,game.stage); }
 window.addEventListener('pagehide',autoPause);
 window.addEventListener('pageshow',event=>{if(event.persisted){autoPause();syncMobileViewport();resize();}});
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&app.classList.contains('in-flight'))pauseFlight('A tela cheia foi encerrada. Seu voo continua pausado.');});
 window.addEventListener('blur', autoPause);
-document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+window.addEventListener('focus', () => unlockAudio());
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) autoPause();
+    else unlockAudio();
+});
 
 function updateSoundButton() {
     const button = $('.sound-toggle');
@@ -626,7 +635,7 @@ const unlockAudio = () => {
         }
     }
 };
-for (const dialog of dialogs) dialog.addEventListener('close', () => { sceneDirty = true; });
+for (const dialog of dialogs) dialog.addEventListener('close', () => { sceneDirty = true; const live=$('#dialog-live-status'); if(live)live.textContent=''; });
 document.fonts?.ready?.then(() => { sceneDirty = true; }).catch(() => {});
 ['pointerdown', 'keydown', 'touchstart'].forEach(evt => window.addEventListener(evt, unlockAudio, { passive: true }));
 
@@ -666,14 +675,14 @@ $('#open-observation').addEventListener('click',()=>{
     const image=$('#observation-image');
     image.onerror=()=>{$('#observation-photo').hidden=true;$('#observation-photo-status').textContent='A foto não carregou. As descrições continuam disponíveis; você também pode voltar à pergunta.';};
     image.src=JOURNAL_PHOTOS.portrait.src;
-    for(const marker of document.querySelectorAll('.observation-hotspot')){const detail=OBSERVATION_DETAILS[marker.dataset.observationDetail];marker.style.left=detail.left+'%';marker.style.top=detail.top+'%';}
+    for(const marker of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.observation-hotspot'))){const detail=OBSERVATION_DETAILS[marker.dataset.observationDetail];marker.style.left=detail.left+'%';marker.style.top=detail.top+'%';}
     openDialog('#observation-dialog');$('#observation-return').focus({preventScroll:true});resetPanelScroll($('#observation-dialog'));
     requestAnimationFrame(()=>{if($('#observation-dialog').open)resetPanelScroll($('#observation-dialog'));});
 });
-for(const button of document.querySelectorAll('[data-observation-detail]'))button.addEventListener('click',()=>{
+for(const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-observation-detail]')))button.addEventListener('click',()=>{
     const id=button.dataset.observationDetail;if(!game.observeDetail(id))return;
     const detail=OBSERVATION_DETAILS[id];$('#observation-detail-title').textContent=detail.title;$('#observation-detail-text').textContent=detail.text;
-    for(const choice of document.querySelectorAll('.observation-choices button'))choice.setAttribute('aria-pressed',String(choice.dataset.observationDetail===id));
+    for(const choice of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.observation-choices button')))choice.setAttribute('aria-pressed',String(choice.dataset.observationDetail===id));
     const link=$('#observation-detail-source');link.hidden=detail.source==='game';
     if(!link.hidden){const source=SOURCES[detail.source];link.href=source.url;link.textContent=`Fonte: ${source.label} ↗`;}
 });
@@ -730,7 +739,7 @@ function result() {
 
 function renderFlightLearning(){
  const entries=flightLearningEntries(flightLearning),panel=$('#flight-learning');
- panel.hidden=!entries.length;panel.open=false;
+ panel.hidden=!entries.length;panel.open=entries.length>0;
  $('#flight-learning-summary').textContent=`${entries.length} tema${entries.length===1?'':'s'} · ${flightLearning.foods.length} alimento${flightLearning.foods.length===1?'':'s'} diferente${flightLearning.foods.length===1?'':'s'} · ${flightLearning.questions.length} pergunta${flightLearning.questions.length===1?'':'s'} respondida${flightLearning.questions.length===1?'':'s'} · ${flightLearning.chapters.length}/4 trechos. As fichas ficam na Chauapédia.`;
  $('#flight-learning-items').replaceChildren(...entries.map(entry=>{
   const button=document.createElement('button');button.type='button';button.className='learning-entry';button.textContent=entry.title+' →';
@@ -744,7 +753,7 @@ function showRanking(fromResult = false) {
     board = fromResult ? selectedMode : 'aventura'; renderRanking(); openDialog('#ranking-dialog');
 }
 function renderRanking() {
-    document.querySelectorAll('[data-board]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.board === board)));
+    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-board]')).forEach(button => button.setAttribute('aria-pressed', String(button.dataset.board === board)));
     const rows = (board === 'previous' ? DB.previousScores() : DB.get(board === 'legacy')).filter(p => ['legacy','previous'].includes(board) || p.mode === board).sort((a, b) => b.score_val - a.score_val);
     $('#ranking-empty').hidden = rows.length !== 0;
     $('#ranking-body').replaceChildren(...rows.map((row, index) => {
@@ -756,32 +765,14 @@ function renderRanking() {
 }
 $('#open-ranking').addEventListener('click', () => showRanking());
 $('#result-ranking').addEventListener('click', () => showRanking(true));
-document.querySelectorAll('[data-board]').forEach(button => button.addEventListener('click', () => { board = button.dataset.board; renderRanking(); }));
+/** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-board]')).forEach(button => button.addEventListener('click', () => { board = button.dataset.board; renderRanking(); }));
 $('#ranking-dialog').addEventListener('close', () => { if (returnToResult && game.state === 'ended') openDialog('#result-dialog'); returnToResult = false; });
 $('#open-guide').addEventListener('click', () => openDialog('#guide-dialog'));
 $('#open-credits').addEventListener('click', () => openDialog('#credits-dialog'));
 document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
 
 // HUD nodes belong to the fixed page template, unlike dynamically built dialogs.
-const hudNodes=new Map();
-let lastHudProgress;
-function hud(selector){
-    if(!hudNodes.has(selector))hudNodes.set(selector,$(selector));
-    return hudNodes.get(selector);
-}
-function hudText(selector,value){
-    const node=hud(selector),text=String(value);
-    if(node.textContent!==text)node.textContent=text;
-}
-function hudAttribute(selector,name,value){
-    const node=hud(selector),text=String(value);
-    if(node.getAttribute(name)!==text)node.setAttribute(name,text);
-}
-function hudValue(selector,value){const node=hud(selector);if(node.value!==value)node.value=value;}
-function hudClass(selector,name,active){
-    const node=hud(selector);
-    if(node.classList.contains(name)!==active)node.classList.toggle(name,active);
-}
+const {hud, hudText, hudClass, updateMetrics: updateFlightHudMetrics} = createHudDom($);
 
 function syncUI() {
     if (game.state !== previousState) {
@@ -802,6 +793,7 @@ function syncUI() {
             $('#answer-feedback').textContent = ''; $('#quiz-continue').hidden = true;
             $('#answer-true').disabled = false; $('#answer-false').disabled = false;
             openDialog('#quiz-dialog');
+            $('#answer-true').focus({preventScroll:true});
         }
         if (game.state === 'ended' || game.state === 'trained') finishMatchPerformance(game.state);
         if (game.state === 'ended' && !benchmarkFlight) result();
@@ -817,30 +809,7 @@ function syncUI() {
     const cues=flightCues.warnings(game);
     if(cues.length) { hudText('#flight-alert',cues.map(cue=>cue.text).join(' ')); for(const cue of cues)if(warningSounds)sound(cue.sound); }
     else if(!flightCues.hasWarnings(game))hudText('#flight-alert','');
-    hudText('#score',game.score);
-    hudText('#stage-name',game.tutorial ? (LESSONS[game.tutorial.step]?.title || 'Treino concluído') : STAGES[game.stage]);
-    const progress=game.tutorial ? game.tutorial.step/LESSONS.length*100 : Math.min(100,journeyProgress(game)*100);
-    hudText('#journey-destination',game.tutorial ? tutorialInstruction(game.tutorial) : game.refuge?'Alinhe o voo com o bando':`Abrigo · ${Math.floor(progress)}%`);
-    const barProgress=Math.round(progress*10)/10;
-    if(barProgress!==lastHudProgress){hud('#progress-fill').style.transform=`scaleX(${barProgress/100})`;lastHudProgress=barProgress;}
-    hudAttribute('#progress-track','aria-valuenow',Math.floor(progress));
-    hudAttribute('#progress-track','aria-label',game.tutorial?'Etapas do treino':'Caminho até o abrigo');
-    hudValue('#energy',game.stamina);
-    hudClass('#shield-status','active',game.shield);
-    hudText('#shield-status span',game.shield ? 'Escudo pronto' : 'Sem escudo');
-    hudClass('#feather-status','golden',game.feather>0);
-    hudClass('#feather-status','active',game.feather>0);
-    hudText('#feather-status span',game.feather > 0 ? `×2 · ${Math.ceil(game.feather)}s` : 'Pena ×2');
-    hudValue('#feather-status progress',game.feather);
-    const pepperChip = hud('#pepper-status');
-    if (pepperChip) {
-        hudClass('#pepper-status','spicy',game.pepper>0);
-        hudClass('#pepper-status','active',game.pepper>0);
-        if (hud('#pepper-status span')) hudText('#pepper-status span',game.pepper > 0 ? `Turbo · ${Math.ceil(game.pepper)}s` : 'Pimenta turbo');
-        if (hud('#pepper-status progress')) hudValue('#pepper-status progress',game.pepper);
-    }
-    if (toastUntil < game.elapsed) hudClass('#toast','visible',false);
-    if (pointsUntil < game.elapsed) hudText('#score-bonus','');
+    updateFlightHudMetrics(game, {mobileDevice, toastUntil, pointsUntil});
 }
 
 function frame(time) {
@@ -870,7 +839,7 @@ function frame(time) {
         if(probe)probe.end('ui.sync',hudAt);
     }
     const sceneTime = game.state === 'menu' ? time / 1000 : (game.sceneTime ?? game.elapsed);
-    forestAudio.update(game.state,!audioInterrupted&&!document.hidden&&document.hasFocus(),sceneTime,game.stage,
+    forestAudio.update(game.state,!audioInterrupted&&!document.hidden,sceneTime,game.stage,
         journeyRain(game, game.tutorial), journeyStorm(game, game.mode, game.tutorial),
         journeyWind(game, game.mode, game.tutorial));
     if(document.hidden){
@@ -898,8 +867,8 @@ function frame(time) {
         }else{
             if(!benchmarkFlight){
                 const view = renderer.getViewport();
-                game.viewWidth = Math.max(960, Math.ceil(view.worldLeft + view.worldWidth));
-                game.viewLeft = Math.floor(view.worldLeft);
+                /** @type {any} */ (game).viewWidth = Math.max(960, Math.ceil(view.worldLeft + view.worldWidth));
+                /** @type {any} */ (game).viewLeft = Math.floor(view.worldLeft);
             }
             const visualAt=probe?probe.begin('engine.visual'):0;
             const frameView=game.visual(clock.accumulator / (1 / 120));
@@ -950,17 +919,18 @@ $('#collection-dialog').addEventListener('close',()=>{
  }
 });
 
+let swRegistered=false;
+function registerServiceWorker(){
+    if(swRegistered||typeof navigator==='undefined'||!('serviceWorker' in navigator))return;
+    if(location.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(location.hostname))return;
+    swRegistered=true;
+    const swUrl=new URL('../sw.js',import.meta.url);
+    swUrl.searchParams.set('v',GAME_VERSION);
+    navigator.serviceWorker.register(swUrl.href,{scope:new URL('../',import.meta.url).href}).catch(()=>{});
+}
 let loadingGameAssets=false;
 async function prepareGameAssets(retry=false) {
     if(loadingGameAssets)return;
-    if(!pixiScene){
-        assetsReady=false;
-        $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
-        $('#asset-status').hidden=false;
-        $('#asset-status').textContent=`Não foi possível iniciar a floresta. ${backendError ?? 'WebGL indisponível.'}`;
-        $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
-        return;
-    }
     loadingGameAssets=true;assetsReady=false;
     $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
     const status=$('#asset-status');
@@ -971,8 +941,22 @@ async function prepareGameAssets(retry=false) {
     },1800);
     $('#btnStart').disabled=true;updateTrainingButton();updateChapterButtons();
     try {
-        await (retry?renderer.initializeAssets():renderer.ready);
+        const [,scene]=await Promise.all([
+            retry?renderer.initializeAssets():renderer.ready,
+            ensurePixiScene()
+        ]);
+        if(!status?.isConnected)return;
+        if(!scene){
+            $('#retry-assets').hidden=true;$('#retry-assets').disabled=true;
+            $('#asset-status').hidden=false;
+            $('#asset-status').textContent=`Não foi possível iniciar a floresta. ${backendError ?? 'WebGL indisponível.'}`;
+            return;
+        }
         assetsReady=true;sceneDirty=true;nextIdleWinterWarmAt=performance.now()+900;
+        registerServiceWorker();
+        if(autoMatchPerformance&&buildProvenanceState.gitCommit===null){
+            readBuildProvenance({probeServer:true,target:buildProvenanceState});
+        }
         $('#asset-status').hidden=!graphicsBlocked;
         if(graphicsBlocked)$('#asset-status').textContent=graphicsWaitingMessage;
         $('#btnStart').disabled=graphicsBlocked||$('#inputPlayer').value.trim().length<3;
@@ -1031,6 +1015,7 @@ function showSettings(fromPause=false){
     $('#audio-volume').value=Math.round(forestAudio.volume*100);
     $('#volume-value').textContent=`${Math.round(forestAudio.volume*100)}%`;
     syncPerfLabControls();
+    syncDiagnosticsVisibility();
     openDialog('#settings-dialog');
 }
 const PERF_LAB_PRESETS=Object.freeze({
@@ -1056,7 +1041,7 @@ if($('#perf-lab-details')){
     $('#perf-lab-replay').addEventListener('change',event=>{
         if(event.target.checked&&$('#perf-lab-weather').value!=='winter')$('#perf-lab-weather').value='winter';
     });
-    for(const btn of document.querySelectorAll('[data-perf-preset]')){
+    for(const btn of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-perf-preset]'))){
         btn.addEventListener('click',()=>{
             const preset=PERF_LAB_PRESETS[btn.dataset.perfPreset];
             if(preset)launchPerfLab(preset);
@@ -1096,7 +1081,8 @@ $('#audio-volume').addEventListener('input',event=>{
 function finishMatchPerformance(reason){
     const report=matchPerformance.finish(reason,game,quality,renderer);
     if(!report)return;
-    for(const button of matchDownloadButtons)button.hidden=false;
+    const showDownloads=diagnosticsEnabled();
+    for(const button of matchDownloadButtons)button.hidden=!showDownloads;
     $('#download-match-history').disabled=false;
 }
 if(!diagnosticLink)for(const button of matchDownloadButtons){
@@ -1112,6 +1098,26 @@ recordingToggle.addEventListener('change',()=>matchPerformance.setEnabled(record
 const historyDownload=$('#download-match-history');
 historyDownload.disabled=!matchPerformance.latest();
 historyDownload.addEventListener('click',()=>exportMatchReports(matchPerformance.all()));
+function syncDiagnosticsVisibility(){
+    const enabled=diagnosticsEnabled();
+    const toggle=$('#diagnostic-mode-toggle');
+    if(toggle){toggle.checked=enabled;toggle.disabled=diagnosticLink;}
+    const group=$('#perf-settings-group');
+    if(group)group.hidden=!enabled;
+    const lab=$('#perf-lab-details');
+    if(lab){lab.hidden=!enabled;if(diagnosticLink)lab.open=true;}
+    const hasReport=Boolean(matchPerformance.latest());
+    for(const button of matchDownloadButtons)button.hidden=!enabled||!hasReport;
+    if(historyDownload)historyDownload.disabled=!hasReport;
+}
+const diagnosticToggle=$('#diagnostic-mode-toggle');
+if(diagnosticToggle){
+    diagnosticToggle.addEventListener('change',()=>{
+        saveSetting(DEV_DIAGNOSTICS_SETTING,diagnosticToggle.checked);
+        syncDiagnosticsVisibility();
+    });
+}
+syncDiagnosticsVisibility();
 window.addEventListener('pagehide',()=>finishMatchPerformance('pagehide'));
 
 // Diagnostic tooling is opt-in and never loaded in normal gameplay.

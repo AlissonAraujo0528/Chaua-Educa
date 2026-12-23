@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {images} from '../Chaua-Educa-main/js/assets.mjs';
 import {RUNTIME_ART} from '../Chaua-Educa-main/js/runtime-art-data.mjs';
-import {winterCapFrame,winterCapKey,winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
+import {winterStageKey} from '../Chaua-Educa-main/js/precomposed-winter.mjs';
 import {createNodePixiStage} from './helpers/pixi-node.mjs';
 const root=new URL('../Chaua-Educa-main/assets/',import.meta.url);
 
@@ -25,8 +25,6 @@ test('winter lower cap starts before old y20 clip; upper tips extend cleanly in 
  const old=new Map(images);
  images.set('trees-lower',base);images.set('trees-upper',base);
  for(let s=1;s<=15;s++)images.set(winterStageKey(s),cap);
- images.set(winterCapKey(winterCapFrame('lower',8,0)[0]),cap);
- images.set(winterCapKey(winterCapFrame('upper',8,0)[0]),cap);
  try{
   const pair=stage.treePairPool.acquire();
   stage.renderLivingSide(pair.lower,undefined,{x:500,y:250,width:160,snow:.5,upper:false,variant:0});

@@ -1,5 +1,4 @@
 const WARNING_ATTACK_FRAMES = Object.freeze([2, 3, 4]);
-const WARNING_DEF_FRAMES = Object.freeze([1, 0, 0]);
 const IDLE_CYCLE = Object.freeze([0, 1, 2, 1]);
 const DELTA_X_CANDIDATES = Object.freeze([0,-16,16,-32,32,-48,48,-64,64,-80,80,-96,96,-112,112,-128,128,-144,144]);
 const FALLBACK_DX = Object.freeze([-160,160,-180,180,-200,200]);
@@ -46,11 +45,6 @@ function buildVisibleFootprint(){
  }
  return union;
 }
-function spriteCellRect(place,col,row,flip=false){
- const side=MASK_CELL*place.factor;
- return {x:place.x+((flip?SNAKE_A2_GRID.anchorX-(col+1)*MASK_CELL:col*MASK_CELL-SNAKE_A2_GRID.anchorX)*place.factor),
-  y:place.y+(row*MASK_CELL-SNAKE_A2_GRID.anchorY)*place.factor,w:side,h:side};
-}
 const scratchCellRect={x:0,y:0,w:0,h:0};
 function setSpriteCellRect(place,col,row,flip=false){
  const side=MASK_CELL*place.factor;
@@ -61,10 +55,6 @@ function setSpriteCellRect(place,col,row,flip=false){
  return scratchCellRect;
 }
 const singlePolyWrapper=[null];
-function candidateRange(value,halfSize,center,anchor,factor){
- const a=(value-halfSize-center)/factor+anchor,b=(value+halfSize-center)/factor+anchor;
- return [Math.max(0,Math.floor(Math.min(a,b)/MASK_CELL)),Math.min(MASK_SIDE-1,Math.floor(Math.max(a,b)/MASK_CELL))];
-}
 
 // Collision follows the current illustrated pose, including sprite mirroring.
 // Collision never switches to a historical implementation.
@@ -204,9 +194,27 @@ const clamp=(value,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(value)?va
 const frame=(progress,count)=>Math.min(count-1,Math.floor(clamp(progress)*count));
 const validTime=t=>Number.isFinite(t)?Math.max(0,t):0;
 
-export function snakeA2Pose(s={},reduced=false){
+const POSE_WARNING_ALT_FRAMES=Object.freeze([1,0,0]);
+const RECOVER_ATTACK_SEQ=Object.freeze([['attack',5],['attack',4],['attack',3],['attack',2],['attack',1],['attack',0],['idle',4],['idle',3],['idle',2],['idle',1],['idle',0]].map(p=>Object.freeze(p)));
+const RECOVER_ALT_SEQS=new Map([
+ ['high',Object.freeze([['high',5],['high',4],['high',3],['high',2],['high',1],['high',0],['idle',0]].map(p=>Object.freeze(p)))],
+ ['sweep',Object.freeze([['sweep',5],['sweep',4],['sweep',3],['sweep',2],['sweep',1],['sweep',0],['idle',0]].map(p=>Object.freeze(p)))]
+]);
+function altRecoverSequence(key){
+ let seq=RECOVER_ALT_SEQS.get(key);
+ if(!seq){
+  seq=Object.freeze([[key,5],[key,4],[key,3],[key,2],[key,1],[key,0],['idle',0]].map(p=>Object.freeze(p)));
+  RECOVER_ALT_SEQS.set(key,seq);
+ }
+ return seq;
+}
+function assignPose(out,key,f,state){
+ if(out){out.key=key;out.frame=f;out.state=state;return out;}
+ return {key,frame:f,state};
+}
+export function snakeA2Pose(s={},reduced=false,out=null){
  if(s.retreat){
-  if(!s.dazed)return {key:'idle',frame:7,state:'retreat'};
+  if(!s.dazed)return assignPose(out,'idle',7,'retreat');
   const t=validTime(s.retreatTime);
   // Initial recoil/impact frames for the first 0.85s, then continuous dazed wobble
   let f;
@@ -221,33 +229,32 @@ export function snakeA2Pose(s={},reduced=false){
     else if (step === 3) f = 3;
     else f = (step % 2 === 0) ? 2 : 3;
   }
-  return {key:'stunned',frame:reduced?3:f,state:'shield-stunned'};
+  return assignPose(out,'stunned',reduced?3:f,'shield-stunned');
  }
  // Reduced motion preserves the threat poses that define the collision mask.
  const timing=snakeAttack(s);
  switch(s.phase){
   case 'warning':{
-   const frames=timing.key==='attack'?[2,3,4]:[1,0,0];
-   return {key:'idle',frame:frames[frame(validTime(s.warningAge)/SNAKE_TIMING.warning,frames.length)],state:'alert'};
+   const frames=timing.key==='attack'?WARNING_ATTACK_FRAMES:POSE_WARNING_ALT_FRAMES;
+   return assignPose(out,'idle',frames[frame(validTime(s.warningAge)/SNAKE_TIMING.warning,frames.length)],'alert');
   }
   case 'windup': {
    const progress=clamp(validTime(s.phaseAge)/timing.windup);
    // Reach the coiled pose earlier so the high strike has a readable cue.
    const timingProgress=timing.key==='high'?progress*(1.5-.5*progress):progress;
-   return {key:timing.key,frame:frame(timingProgress,4),state:'windup'};
+   return assignPose(out,timing.key,frame(timingProgress,4),'windup');
   }
-  case 'striking':return {key:timing.key,frame:4+frame(validTime(s.phaseAge)/timing.strike,2),state:'strike'};
+  case 'striking':return assignPose(out,timing.key,4+frame(validTime(s.phaseAge)/timing.strike,2),'strike');
   case 'recovering':{
    // Recoil through the intact windup poses in reverse. The former 5→6→7
    // shortcut skipped the extended neck and snapped the head back ~40px.
    // Idle intermediates register the raised frontal head against its rest pose.
-   const sequence=timing.key!=='attack'?[[timing.key,5],[timing.key,4],[timing.key,3],[timing.key,2],[timing.key,1],[timing.key,0],['idle',0]]:
-    [[timing.key,5],[timing.key,4],[timing.key,3],[timing.key,2],[timing.key,1],[timing.key,0],['idle',4],['idle',3],['idle',2],['idle',1],['idle',0]];
-   const [key,f]=sequence[frame(validTime(s.phaseAge)/timing.recovery,sequence.length)];
-   return {key,frame:f,state:'recover'};
+   const sequence=timing.key==='attack'?RECOVER_ATTACK_SEQ:altRecoverSequence(timing.key);
+   const pair=sequence[frame(validTime(s.phaseAge)/timing.recovery,sequence.length)];
+   return assignPose(out,pair[0],pair[1],'recover');
   }
-  case 'spent':case 'leaving':return {key:'idle',frame:0,state:s.phase};
-  default:return {key:'idle',frame:IDLE_CYCLE[Math.floor(validTime(s.age)*2.3)%4],state:'watching'};
+  case 'spent':case 'leaving':return assignPose(out,'idle',0,s.phase);
+  default:return assignPose(out,'idle',IDLE_CYCLE[Math.floor(validTime(s.age)*2.3)%4],'watching');
  }
 }
 export function preloadSnakeA2(){

@@ -5,7 +5,6 @@ import {Container, Graphics, GraphicsPath, ImageSource, Matrix, Particle, Partic
 import {createLinearGradientTexture, createRadialGradientTexture, dashPath} from './pixi-paint.mjs';
 import { images } from './assets.mjs';
 import { rainDropSheetSpec } from './weather.mjs';
-import { lightningStrikeAt } from './lightning.mjs';
 import { RUNTIME_ART } from './runtime-art-data.mjs';
 
 const TAU = Math.PI * 2;
@@ -44,10 +43,23 @@ export class PixiTextureBank {
   return item;
  }
 
+ repeatX(image) {
+  const item = this.entry(image);
+  if (!item._repeatX) {
+   item.source.style.addressModeU = 'repeat';
+   item.source.style.addressModeV = 'clamp-to-edge';
+   item.source.style.update();
+   item._repeatX = true;
+  }
+  return item.full;
+ }
+
  frame(image, x, y, w, h) {
   if (!image || w <= 0 || h <= 0) return Texture.EMPTY;
   const item = this.entry(image);
-  const key = `${x},${y},${w},${h}`;
+  const intKey = Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(w) && Number.isInteger(h) &&
+   x >= 0 && y >= 0 && x < 8192 && y < 8192 && w < 8192 && h < 8192;
+  const key = intKey ? (((x * 8192 + y) * 8192 + w) * 8192 + h) : `${x},${y},${w},${h}`;
   let tex = item.frames.get(key);
   if (!tex) {
    tex = new Texture({ source: item.source, frame: new Rectangle(x, y, w, h) });
@@ -224,9 +236,9 @@ export class PixiTextureBank {
    g.scaleTransform(scale, scale);
    for (let row = 0; row < bands.length; row++) {
     const { foreground, depth } = bands[row];
-    const color = foreground ? '#dff5ff' : '#b9deee';
+    const color = foreground ? '#f4fbff' : '#c7e9f8';
     const baseLen = (foreground ? 10 : 6) + depth * 8;
-    const halfWidth = foreground ? .74 : .35 + depth * .33;
+    const halfWidth = foreground ? .86 : .38 + depth * .34;
     for (let variant = 0; variant < 3; variant++) {
      const length = baseLen + variant * 1.5;
      const radius = halfWidth + variant * .06;
@@ -242,7 +254,7 @@ export class PixiTextureBank {
       .quadraticCurveTo(x + end - radius * .6, y + length, x + end - radius, y + length - 1)
       .quadraticCurveTo(x + sway * .20 - radius, y + length * .57, x, y)
       .closePath()
-      .fill({ color, alpha: foreground ? .92 : .78 });
+      .fill({ color, alpha: foreground ? .96 : .82 });
     }
    }
    container.addChild(g);
@@ -291,23 +303,18 @@ export class PixiTextureBank {
   const maxY = Math.ceil(height * 0.78 + 16);
   const bw = Math.max(32, maxX - minX);
   const bh = Math.max(32, maxY);
-  const key = `bolt:${strikeIndex}:${bw}:${bh}`;
-  if (this._lastBoltKey && this._lastBoltKey !== key) {
-   const old = this.baked.get(this._lastBoltKey);
-   if (old) { this.release(old); old.destroy(true); this.baked.delete(this._lastBoltKey); }
-  }
-  this._lastBoltKey = key;
+  const variant = ((Math.trunc(strikeIndex) % 4) + 4) % 4;
+  const key = `bolt:${variant}:${bw}:${bh}`;
   const tex = this.bakeRenderTexture(key, bw, bh, (container) => {
    const g = new Graphics();
    g.translateTransform(-minX, 0);
    const startX = width * .62, targetX = width * .46, targetY = height * .48, steps = 10;
    const pts = [[startX, 0]];
-   let currX = startX, currY = 0;
    for (let s = 1; s <= steps; s++) {
     const progress = s / steps;
-    const seed = strikeIndex * 17 + s * 11;
-    currX = startX + (targetX - startX) * progress + Math.sin(seed * 0.8) * 26;
-    currY = targetY * progress;
+    const seed = variant * 17 + s * 11;
+    const currX = startX + (targetX - startX) * progress + Math.sin(seed * 0.8) * 26;
+    const currY = targetY * progress;
     pts.push([currX, currY]);
    }
    const drawMainPath = () => {
@@ -322,11 +329,11 @@ export class PixiTextureBank {
    const branchPt = pts[Math.min(pts.length - 1, 4)];
    g.beginPath()
     .moveTo(branchPt[0], branchPt[1])
-    .lineTo(branchPt[0] + (strikeIndex % 2 === 0 ? 45 : -42), branchPt[1] + 55)
+    .lineTo(branchPt[0] + (variant % 2 === 0 ? 45 : -42), branchPt[1] + 55)
     .stroke({ color: '#93c5fd', alpha: 0.35, width: 5, cap: 'round' });
    g.beginPath()
     .moveTo(branchPt[0], branchPt[1])
-    .lineTo(branchPt[0] + (strikeIndex % 2 === 0 ? 45 : -42), branchPt[1] + 55)
+    .lineTo(branchPt[0] + (variant % 2 === 0 ? 45 : -42), branchPt[1] + 55)
     .stroke({ color: '#ffffff', width: 1.4, cap: 'round' });
    container.addChild(g);
   });
@@ -343,9 +350,9 @@ export class PixiTextureBank {
 
  circleDiscTexture() {
   return this.bakeRenderTexture('white-disc', 16, 16, (container) => {
-   const g = new Graphics();
-   g.circle(8, 8, 7.5).fill('#ffffff');
-   container.addChild(g);
+   const sp = new Sprite(createRadialGradientTexture([[0, '#ffffffff'], [0.45, '#ffffffcc'], [1, '#ffffff00']], 32, 0));
+   sp.setSize(16, 16);
+   container.addChild(sp);
   });
  }
 
@@ -632,6 +639,103 @@ export class FixedNodePool {
 }
 
 // Keeps the same two sprites and four sub-frame textures for the seasonal backdrop atlas.
+const PARALLAX_SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
+
+export class SeasonalParallaxLayer {
+ constructor(parent, textures) {
+  this.textures = textures;
+  this.container = new Container();
+  this.container.visible = false;
+  this.farA = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.farB = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.midA = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.midB = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.floorA = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.floorB = new TilingSprite({ texture: Texture.EMPTY, width: 1, height: 1 });
+  this.container.addChild(this.farA, this.farB, this.midA, this.midB, this.floorA, this.floorB);
+  parent.addChild(this.container);
+ }
+
+ hideAll() {
+  this.farA.visible = false;
+  this.farB.visible = false;
+  this.midA.visible = false;
+  this.midB.visible = false;
+  this.floorA.visible = false;
+  this.floorB.visible = false;
+ }
+
+ drawParallax(state, distance, width, height, mood = {}) {
+  if (width <= 0 || height <= 0) {
+   this.container.visible = false;
+   return false;
+  }
+  const fromSeason = PARALLAX_SEASONS[state.from] || 'spring';
+  const toSeason = PARALLAX_SEASONS[state.to] || 'spring';
+  const farFromImg = images.get(`parallax-${fromSeason}-far`);
+  const midFromImg = images.get(`parallax-${fromSeason}-mid`);
+  const floorFromImg = images.get(`parallax-${fromSeason}-floor`);
+  if (!farFromImg || !midFromImg || !floorFromImg) return false;
+
+  const mix = Math.max(0, Math.min(1, state.mix ?? 1));
+  const useTo = mix >= .998;
+  const crossfade = fromSeason !== toSeason && mix > .002 && mix < .998;
+  const activeKey = useTo ? toSeason : fromSeason;
+  const farToImg = images.get(`parallax-${toSeason}-far`);
+  const midToImg = images.get(`parallax-${toSeason}-mid`);
+  const floorToImg = images.get(`parallax-${toSeason}-floor`);
+  const farMain = useTo && farToImg ? farToImg : farFromImg;
+  const midMain = useTo && midToImg ? midToImg : midFromImg;
+  const floorMain = useTo && floorToImg ? floorToImg : floorFromImg;
+
+  this.hideAll();
+  this.container.visible = true;
+
+  const farTint = mood.farTint ?? 0xffffff;
+  const midTint = mood.midTint ?? 0xffffff;
+  const floorTint = mood.floorTint ?? 0xffffff;
+  const scroll = Number.isFinite(distance) ? distance : 0;
+
+  const setupPlane = (sp, img, y, h, tileScaleX, tileScaleY, tileX, tileY, alpha, tint) => {
+   sp.visible = true;
+   sp.texture = this.textures.repeatX(img);
+   sp.position.set(0, y);
+   sp.setSize(width, h);
+   sp.tileScale.set(tileScaleX, tileScaleY);
+   sp.tilePosition.set(tileX, tileY);
+   sp.alpha = alpha;
+   sp.tint = tint;
+  };
+
+  // Plane 0: distant sky & Serra mountains (cover-scaled symmetrically across portrait/desktop)
+  const farScale = Math.max(width / farMain.naturalWidth, height / farMain.naturalHeight);
+  const farOffY = (height - farMain.naturalHeight * farScale) * 0.35;
+  setupPlane(this.farA, farMain, 0, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, 1, farTint);
+  if (crossfade && farToImg) {
+   setupPlane(this.farB, farToImg, 0, height, farScale, farScale, -scroll * 0.08 * farScale, farOffY, mix, farTint);
+  }
+
+  // Plane 1: undulating seasonal canopy hill ridge anchored at bottom without distortion
+  const midScale = Math.max((height * 0.56) / midMain.naturalHeight, width >= height ? width / 1280 : (height * 0.48) / midMain.naturalHeight);
+  const midH = Math.ceil(midMain.naturalHeight * midScale);
+  const midY = Math.round(height - midH);
+  setupPlane(this.midA, midMain, midY, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, 1, midTint);
+  if (crossfade && midToImg) {
+   setupPlane(this.midB, midToImg, midY, midH, midScale, midScale, -scroll * 0.28 * midScale, 0, mix, midTint);
+  }
+
+  // Plane 2: foreground corridor-safe forest floor foliage strip
+  const floorScale = Math.max((height * 0.19) / floorMain.naturalHeight, width >= height ? width / 1380 : (height * 0.16) / floorMain.naturalHeight);
+  const floorH = Math.ceil(floorMain.naturalHeight * floorScale);
+  const floorY = Math.round(height - floorH);
+  setupPlane(this.floorA, floorMain, floorY, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, 1, floorTint);
+  if (crossfade && floorToImg) {
+   setupPlane(this.floorB, floorToImg, floorY, floorH, floorScale, floorScale, -scroll * 0.78 * floorScale, 0, mix, floorTint);
+  }
+  return activeKey;
+ }
+}
+
 export class SeasonalAtlasLayer {
  constructor(parent, textures) {
   this.textures = textures;
@@ -660,6 +764,7 @@ export class SeasonalAtlasLayer {
   const { from, to, mix } = state;
   const crossfade = from !== to && mix > .002 && mix < .998;
   const [base, overlay] = this.layers;
+  base.visible = true;
   base.texture = this.frames[mix >= .998 ? to : from];
   base.position.set(x, y);
   base.setSize(width, height);

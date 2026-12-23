@@ -49,12 +49,13 @@ const name=process.env.LEARNING_BROWSER||'chromium';
     const answer=await page.evaluate(async()=>{const {game:g}=await import('/js/script.js');return g.question.answer;});await page.locator(answer?'#answer-true':'#answer-false').click();await page.locator('#quiz-continue').click();
    }
    await page.evaluate(async()=>{const {game:g}=await import('/js/script.js');g.end(false,'Encerramento da verificação');});await page.locator('#result-dialog').waitFor({state:'visible'});
-   await page.locator('#flight-learning summary').click();assert.match(await page.locator('#flight-learning-items').textContent(),/Conheça o chauá/);
+   if(!(await page.locator('#flight-learning').evaluate(e=>e.open)))await page.locator('#flight-learning summary').click();
+   assert.match(await page.locator('#flight-learning-items').textContent(),/Conheça o chauá/);
    await page.locator('#restart-button').click();
    assert.deepEqual(await page.evaluate(async()=>{const {game:g}=await import('/js/script.js');return {open:g.observationOpen,details:g.observedDetails,chapters:g.chapterDiscoveries};}),{open:false,details:[],chapters:[]});
    assert.deepEqual(errors,[]);await page.close();console.log('PASS LEARNING 1.0.7',name,viewport);
   }
-  const failed=await browser.newPage();await failed.route('**/assets/journal/chaua-portrait.webp',r=>r.abort());await prepare(failed);await failed.locator('#open-observation').click();
+  const failed=await browser.newPage();await failed.route('**/assets/journal/chaua-portrait.webp*',r=>r.abort());await prepare(failed);await failed.locator('#open-observation').click();
   await failed.waitForFunction(()=>document.querySelector('#observation-photo-status').textContent.includes('não carregou'));
   await failed.locator('.observation-choices [data-observation-detail=cabeca]').click();assert.match(await failed.locator('#observation-detail-text').textContent(),/testa/);
   await failed.locator('#observation-return').click();await failed.locator('#quiz-dialog').waitFor({state:'visible'});await failed.close();
