@@ -32,16 +32,19 @@ test('flying over a clearing with a carried seed disperses it, awards route bonu
  g.tick(STEP);
 
  assert.equal(clearing.seeded, true);
+ assert.ok(clearing.dropTimer > 0);
+ assert.equal(clearing.sproutProgress, 0);
  assert.equal(g.carryingSeed, 1);
  assert.equal(g.dispersedSeeds, 1);
  assert.equal(g.scoreBreakdown.route, 4);
  assert.ok(events.some(e => e.type === 'seed-dispersed' && e.total === 1 && e.carrying === 1));
 
- // Sprout progresses smoothly and never double-counts on subsequent ticks.
- for (let i = 0; i < 120; i++) {
+ // Sprout starts after dropTimer elapses and never double-counts on subsequent ticks.
+ for (let i = 0; i < 180; i++) {
   g.y = 300; g.vy = 0;
   g.tick(STEP);
  }
+ assert.equal(clearing.dropTimer, 0);
  assert.equal(g.dispersedSeeds, 1);
  assert.ok(clearing.sproutProgress > 0.9);
 });

@@ -1005,10 +1005,23 @@ export class Game {
                 if (this.state !== 'playing') break;
                 if (!e.scored && e.x + 85 < px - 20) { e.scored = true; if (!e.broken && !e.contacted) this.addScore(1); }
             } else if (e.kind === 'clearing') {
-                if (e.seeded && e.sproutProgress < 1) {
-                    e.sproutProgress = Math.min(1, e.sproutProgress + dt * 1.1);
-                } else if (!e.seeded && this.carryingSeed > 0 && e.x <= px + 24 && e.x + e.width >= px - 24) {
+                if (e.seeded) {
+                    if (e.dropTimer > 0) {
+                        e.dropTimer = Math.max(0, e.dropTimer - dt);
+                    }
+                    if (e.dropTimer <= 0) {
+                        if (e.burstPending) {
+                            e.burstPending = false;
+                            if (!this.reducedMotion) this.burst(e.x + e.width * 0.5, e.y - 6, '#9ed96f', 8);
+                        }
+                        if (e.sproutProgress < 1) {
+                            e.sproutProgress = Math.min(1, e.sproutProgress + dt * 1.1);
+                        }
+                    }
+                } else if (this.carryingSeed > 0 && e.x <= px + 24 && e.x + e.width >= px - 24) {
                     e.seeded = true;
+                    e.dropTimer = this.reducedMotion ? 0 : Math.max(0.18, Math.min(0.6, (e.y - this.y) / 760));
+                    e.burstPending = !this.reducedMotion;
                     this.carryingSeed--;
                     this.dispersedSeeds++;
                     this.addScore(2, this.scoreMultiplier, 'route');
@@ -1017,11 +1030,10 @@ export class Game {
                         this.particle({
                             x: px, y: this.y + 12,
                             vx: -speed * 0.15, vy: 85,
-                            life: 0.9, maxLife: 0.9,
+                            life: Math.max(0.45, e.dropTimer + 0.15), maxLife: Math.max(0.45, e.dropTimer + 0.15),
                             color: '#c87a32', spark: true, seed: true, size: 7,
                             rotation: 0, spin: 5
                         });
-                        this.burst(e.x + e.width * 0.5, e.y - 6, '#9ed96f', 8);
                     }
                 }
             } else if (!e.collected && Math.abs(e.x-px)<100 && Math.abs(e.y-this.y)<90 && pickupHitsPlayer(e,this._getPlayerBody(pose),this.elapsed,this.reducedMotion)) this.collect(e);

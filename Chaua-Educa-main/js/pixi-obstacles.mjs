@@ -375,19 +375,27 @@ export function drawStageSnake(stage, sp, wood, reduced, snow, time, low, cold, 
 }
 
 /** Renders a degraded forest clearing on the floor and animates a sprouting sapling once seeded. */
-export function drawStageClearing(gfx, e, time, reduced) {
+export function drawStageClearing(gfx, e, time, reduced, weather = undefined) {
  const w = e.width || 190;
  const cx = e.x + w * 0.5;
  const y = e.y;
+ const snow = Math.min(1, Math.max(0, weather?.snow ?? 0));
+ const rain = Math.min(1, Math.max(0, weather?.rain ?? 0));
+ const baseColor = rain > 0.25 ? 0x452d1d : 0x5c3d28;
+ const topColor = rain > 0.25 ? 0x6b4a30 : 0x8b6240;
  gfx.clear();
  // Warm exposed soil mound and darker base rim.
- gfx.ellipse(cx, y + 18, w * 0.5, 22).fill({ color: 0x5c3d28, alpha: 0.92 });
- gfx.ellipse(cx, y + 12, w * 0.44, 15).fill({ color: 0x8b6240, alpha: 0.88 });
- gfx.ellipse(cx - w * 0.14, y + 9, w * 0.18, 6).fill({ color: 0xa47c56, alpha: 0.65 });
+ gfx.ellipse(cx, y + 18, w * 0.5, 22).fill({ color: baseColor, alpha: 0.92 });
+ gfx.ellipse(cx, y + 12, w * 0.44, 15).fill({ color: topColor, alpha: 0.88 });
+ gfx.ellipse(cx - w * 0.14, y + 9, w * 0.18, 6).fill({ color: 0xa47c56, alpha: Math.max(0.25, 0.65 - rain * 0.3) });
  // Small weathered stump indicating a degraded clearing.
  gfx.rect(cx - 12, y - 8, 24, 20).fill({ color: 0x4f3522, alpha: 0.95 });
  gfx.ellipse(cx, y - 8, 12, 4).fill({ color: 0x9b7a54, alpha: 0.95 });
- if (e.seeded) {
+ if (snow > 0.12) {
+  gfx.ellipse(cx, y + 10, w * 0.41, 10).fill({ color: 0xeef5f8, alpha: snow * 0.68 });
+  gfx.ellipse(cx, y - 9, 12, 3.8).fill({ color: 0xf4f9fc, alpha: snow * 0.82 });
+ }
+ if (e.seeded && (e.dropTimer ?? 0) <= 0) {
   const p = Math.min(1, Math.max(0, e.sproutProgress ?? 0));
   const ease = 1 - (1 - p) * (1 - p);
   const stemH = 12 + ease * 36;
@@ -401,7 +409,7 @@ export function drawStageClearing(gfx, e, time, reduced) {
    const topLeaf = (ease - 0.45) / 0.55;
    gfx.ellipse(cx, topY - 4 * topLeaf, 6 * topLeaf + 3, 9 * topLeaf + 2).fill({ color: 0x9de06c, alpha: 0.96 });
   }
- } else {
+ } else if (!e.seeded) {
   // Subtle pulsing target glow hinting that a carried seed can be dropped here.
   const pulse = reduced ? 0.45 : 0.35 + Math.sin(time * 3.5) * 0.16;
   gfx.ellipse(cx, y + 6, w * 0.38, 14).stroke({ color: 0xffe48c, width: 2, alpha: pulse });

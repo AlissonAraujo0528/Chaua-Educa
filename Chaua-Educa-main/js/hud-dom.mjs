@@ -106,6 +106,12 @@ export function createHudDom($) {
             if (hud('#pepper-status span')) hudText('#pepper-status span', game.pepper > 0 ? `Turbo · ${Math.ceil(game.pepper)}s` : 'Pimenta turbo');
             if (hud('#pepper-status progress')) hudValue('#pepper-status progress', game.pepper);
         }
+        const seedChip = hud('#seed-status');
+        if (seedChip) {
+            const seeds = game.carryingSeed || 0;
+            hudClass('#seed-status', 'active', seeds > 0);
+            if (hud('#seed-status span')) hudText('#seed-status span', `Sementes ${seeds}/3`);
+        }
         if (toastUntil < game.elapsed) hudClass('#toast', 'visible', false);
         if (pointsUntil < game.elapsed) hudText('#score-bonus', '');
     }
