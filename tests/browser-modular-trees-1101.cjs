@@ -1,7 +1,7 @@
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),pw=require('playwright');
-const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 (async()=>{
- const name=process.env.TREE_BROWSER||'chromium',browser=await pw[name].launch({executablePath:name==='chromium'?resolveChromiumPath():undefined,headless:true,args:name==='chromium'?['--no-sandbox']:[]});
+ const name=process.env.TREE_BROWSER||'chromium',browser=await launchBrowser(name,{headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

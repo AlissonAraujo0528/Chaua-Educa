@@ -1,7 +1,8 @@
-const playwright=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const engine=process.env.UI_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[engine].launch({executablePath:engine==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:engine==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(engine);
  try{
   for(const viewport of [{width:1366,height:900},{width:390,height:844},{width:844,height:390}]){
    const page=await browser.newPage({viewport,reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));

@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const playwright=require('playwright');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.LEARNING_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/learning-107';await fs.mkdir(out,{recursive:true});
  const prepare=async page=>{
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});

@@ -1,10 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const playwright=require('playwright');
-const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
+const {launchBrowser,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const browserName=process.env.WEATHER_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[browserName].launch({executablePath:browserName==='chromium'?resolveChromiumPath():undefined,args:browserName==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(browserName);
  try{
   await fs.mkdir('test-results/attacks-weather',{recursive:true});
   for(const [width,height] of [[1366,768],[844,390],[390,844]]){

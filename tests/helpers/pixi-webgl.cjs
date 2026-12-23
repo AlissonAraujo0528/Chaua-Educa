@@ -21,8 +21,9 @@ function launchChromium(options = {}) {
 function launchBrowser(name = 'chromium', options = {}) {
  if (name === 'chromium') return launchChromium(options);
  if (name === 'firefox') {
-  const { firefoxUserPrefs = {}, ...rest } = options;
+  const { firefoxUserPrefs = {}, executablePath, ...rest } = options;
   return playwright.firefox.launch({
+   executablePath: executablePath ?? (process.env.FIREFOX_PATH || undefined),
    firefoxUserPrefs: {
     'webgl.force-enabled': true,
     'webgl.enable-webgl2': true,
