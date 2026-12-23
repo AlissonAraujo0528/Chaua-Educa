@@ -247,6 +247,14 @@
   color: #2b4e34;
 }
 
+@media (max-width: 700px) and (orientation: portrait) {
+  .home-links {
+    margin-top: 10px;
+    gap: 4px 10px;
+    justify-content: center;
+  }
+}
+
 .home-links > span {
   display: none;
 }

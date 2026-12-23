@@ -350,7 +350,19 @@
 #settings-dialog .setting-check { display:flex; margin:0; min-height:44px; }
 #settings-dialog .settings-group > p { font-size:12px; line-height:1.4; margin:6px 0 12px; }
 #settings-dialog select { font-size:14px; padding:8px; margin:0; }
-#settings-dialog #audio-volume { margin:0; accent-color:#2c6e49; }
+#settings-dialog #audio-volume {
+  margin:0;
+  accent-color:#2c6e49;
+  -webkit-appearance:none;
+  appearance:none;
+  background:transparent;
+  cursor:pointer;
+}
+#settings-dialog #audio-volume::-webkit-slider-runnable-track { height:8px; border-radius:999px; background:#d7e2c8; border:1px solid #b5c6a3; }
+#settings-dialog #audio-volume::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:20px; height:20px; margin-top:-7px; border-radius:50%; background:#2c6e49; border:2px solid #fffdf4; box-shadow:0 2px 6px #183d2930; }
+#settings-dialog #audio-volume::-moz-range-track { height:8px; border-radius:999px; background:#d7e2c8; border:1px solid #b5c6a3; }
+#settings-dialog #audio-volume::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:#2c6e49; border:2px solid #fffdf4; box-shadow:0 2px 6px #183d2930; }
+#settings-dialog #audio-volume:focus-visible { outline:2px solid #2c6e49; outline-offset:4px; border-radius:8px; }
 #settings-dialog .perf-lab { margin-top:16px; border:1px solid #cdd8ba; border-radius:14px; padding:4px 14px 10px; background:#f7f9ef; text-align:left; }
 #settings-dialog .perf-lab summary { padding:8px 0; min-height:44px; display:flex; align-items:center; color:#1f442f; }
 #settings-dialog .perf-lab-body { display:grid; gap:12px; padding-top:4px; }
