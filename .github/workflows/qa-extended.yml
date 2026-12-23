@@ -28,28 +28,28 @@ jobs:
           python3 -m http.server 5501 --bind 127.0.0.1 --directory Chaua-Educa-main > /tmp/chaua-cross-browser.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null' EXIT
-          LEARNING_BROWSER=firefox node tests/browser-learning-flow.cjs
+          LEARNING_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-learning-flow.cjs
           LEARNING_BROWSER=webkit node tests/browser-learning-flow.cjs
           node tests/browser-accessibility-108.cjs
-          ACCESS_BROWSER=firefox node tests/browser-accessibility-108.cjs
+          ACCESS_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-accessibility-108.cjs
           ACCESS_BROWSER=webkit node tests/browser-accessibility-108.cjs
           node tests/browser-learning-107.cjs
-          LEARNING_BROWSER=firefox node tests/browser-learning-107.cjs
+          LEARNING_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-learning-107.cjs
           LEARNING_BROWSER=webkit node tests/browser-learning-107.cjs
           node tests/browser-gameplay-106.cjs
-          GAMEPLAY_BROWSER=firefox node tests/browser-gameplay-106.cjs
+          GAMEPLAY_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-gameplay-106.cjs
           GAMEPLAY_BROWSER=webkit node tests/browser-gameplay-106.cjs
           node tests/browser-visual-polish.cjs
-          POLISH_BROWSER=firefox node tests/browser-visual-polish.cjs
+          POLISH_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-visual-polish.cjs
           POLISH_BROWSER=webkit node tests/browser-visual-polish.cjs
           WEATHER_BROWSER=webkit node tests/browser-attacks-weather.cjs
           UI_BROWSER=webkit node tests/browser-editorial-ui.cjs
-          MOBILE_BROWSER=firefox node tests/browser-mobile-home-layout.cjs
+          MOBILE_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-mobile-home-layout.cjs
           MOBILE_BROWSER=webkit node tests/browser-mobile-home-layout.cjs
           node tests/browser-action-sprites.cjs
           node tests/browser-real-action-sprites.cjs
-          node tests/browser-v2-cross-browser.cjs
-          WEATHER_BROWSER=firefox node tests/browser-animal-weather.cjs
+          xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-v2-cross-browser.cjs
+          WEATHER_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-animal-weather.cjs
           WEATHER_BROWSER=webkit node tests/browser-animal-weather.cjs
       - name: Save real art and cross-browser screenshots
         if: always()
@@ -88,7 +88,7 @@ jobs:
           panels_pid=$!
           trap 'kill "$panels_pid" 2>/dev/null' EXIT
           node tests/browser-responsive-panels.cjs
-          PANEL_BROWSER=firefox node tests/browser-responsive-panels.cjs
+          PANEL_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-responsive-panels.cjs
           PANEL_BROWSER=webkit node tests/browser-responsive-panels.cjs
       - name: Save responsive panel screenshots
         if: always()
@@ -117,7 +117,7 @@ jobs:
           reliability_pid=$!
           trap 'kill "$reliability_pid" 2>/dev/null' EXIT
           node tests/browser-reliability-109.cjs
-          RELIABILITY_BROWSER=firefox node tests/browser-reliability-109.cjs
+          RELIABILITY_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-reliability-109.cjs
           RELIABILITY_BROWSER=webkit node tests/browser-reliability-109.cjs
       - name: Save reliability evidence
         if: always()
@@ -147,10 +147,10 @@ jobs:
           refinement_pid=$!
           trap 'kill "$refinement_pid" 2>/dev/null' EXIT
           node tests/browser-three-screen-refinement.cjs
-          REFINEMENT_BROWSER=firefox node tests/browser-three-screen-refinement.cjs
+          REFINEMENT_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-three-screen-refinement.cjs
           REFINEMENT_BROWSER=webkit node tests/browser-three-screen-refinement.cjs
           node tests/browser-polish-1091.cjs
-          REFINEMENT_BROWSER=firefox node tests/browser-polish-1091.cjs
+          REFINEMENT_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-polish-1091.cjs
           REFINEMENT_BROWSER=webkit node tests/browser-polish-1091.cjs
       - name: Save three-screen screenshots
         if: always()
@@ -178,7 +178,7 @@ jobs:
           beta_pid=$!
           trap 'kill "$beta_pid" 2>/dev/null' EXIT
           node tests/browser-beta-110.cjs
-          BETA_BROWSER=firefox node tests/browser-beta-110.cjs
+          BETA_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-beta-110.cjs
           BETA_BROWSER=webkit node tests/browser-beta-110.cjs
       - name: Save simulated beta evidence
         if: always()
@@ -233,7 +233,7 @@ jobs:
           trap 'kill "$tree_server_pid" 2>/dev/null' EXIT
           node tests/browser-climate-winter-v3.cjs
           node tests/browser-modular-trees-1101.cjs
-          TREE_BROWSER=firefox node tests/browser-modular-trees-1101.cjs
+          TREE_BROWSER=firefox xvfb-run -a -s "-screen 0 1600x1000x24" node tests/browser-modular-trees-1101.cjs
           TREE_BROWSER=webkit node tests/browser-modular-trees-1101.cjs
       - uses: actions/upload-artifact@v6
         if: always()
