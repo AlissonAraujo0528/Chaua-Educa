@@ -228,6 +228,14 @@ export function drawBirdLayer(stage, props, pair, holder, blinkHolder, blinkEye,
  }
  holder.position.set(bx, by);
  holder.rotation = rot;
+ if (!reduced && !perched && !defeated && !surprise && landing === null) {
+  const impulse = Math.max(0, Math.min(1, props.flapImpulse || 0));
+  const vyNorm = Math.max(-1, Math.min(1, (props.vy || 0) / 420));
+  const squash = impulse * 0.08 - Math.abs(vyNorm) * 0.035;
+  holder.scale.set(1 - squash * 0.65, 1 + squash);
+ } else {
+  holder.scale.set(1, 1);
+ }
 
  const action = parrotAction(props);
  if (holder === stage.birdHolder) {

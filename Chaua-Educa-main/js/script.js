@@ -562,7 +562,8 @@ $('#continue-chapter-result').addEventListener('click',()=>{
     const checkpoint=selectedMode==='tranquilo'?DB.chapterCheckpoint(player):null;
     if(checkpoint&&game.state==='ended')void launchFlight(false,checkpoint);
 });
-$('#restart-button').addEventListener('click', () => { void launchFlight(); });
+let resultOpenedAt=0;
+$('#restart-button').addEventListener('click', event => { if (event.detail === 0 && performance.now() - resultOpenedAt < 350) return; void launchFlight(); });
 $('.brand').addEventListener('click', event => { event.preventDefault(); home(); });
 document.querySelectorAll('.back-home').forEach(button => button.addEventListener('click', home));
 function pauseFlight(message='Seu voo e seus poderes estão pausados.') {
@@ -731,6 +732,7 @@ function result() {
         }
     }
     if(birdProbe)birdProbe.end('ui.resultBird',birdAt);
+    resultOpenedAt = performance.now();
     openDialog('#result-dialog'); $('#restart-button').focus({preventScroll:true}); resetPanelScroll($('#result-dialog'));
     // Native dialog focus can settle after showModal, especially on WebKit.
     requestAnimationFrame(()=>{if($('#result-dialog').open&&game.state==='ended')resetPanelScroll($('#result-dialog'));});

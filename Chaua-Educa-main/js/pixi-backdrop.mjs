@@ -188,12 +188,13 @@ export function drawBackdrop(stage, time, offset = 0, stageIndex = 0, home = fal
   const scroll = home ? (reduced ? 0 : time * 24) : offset;
   const fragShade = stageIndex === 2 ? 1 - .14 * stageMix : stageIndex === 3 ? .86 + .14 * stageMix : 1;
   const stormDim = 1 - storm * .26 + flash * .28;
-  const skyDim = Math.max(.55, Math.min(1.15, stormDim * (1 - (1 - fragShade) * .45)));
-  const midDim = Math.max(.52, Math.min(1.12, stormDim * fragShade));
+  const skyDim = Math.max(.52, Math.min(1.12, stormDim * (1 - (1 - fragShade) * .45) * (home ? 1 : .95)));
+  const midDim = Math.max(.50, Math.min(1.08, stormDim * fragShade * (home ? 1 : .93)));
   const nearDim = Math.max(.55, Math.min(1.1, (1 - storm * .20 + flash * .22) * (0.94 + fragShade * 0.06)));
-  const coolB = storm * .08 + flash * .12;
-  const farTint = packRgb(skyDim * (1 - storm * .06), skyDim * (1 - storm * .02), skyDim + coolB * .5);
-  const midTint = packRgb(midDim * (1 - storm * .08), midDim * (1 - storm * .02), midDim + coolB);
+  const coolB = storm * .08 + flash * .12 + winterLight * .05;
+  const warmR = (stageIndex === 3 ? .04 * stageMix : 0) * (1 - storm);
+  const farTint = packRgb(skyDim * (1 - storm * .06 + warmR), skyDim * (1 - storm * .02), skyDim + coolB * .5);
+  const midTint = packRgb(midDim * (1 - storm * .08 + warmR * .6), midDim * (1 - storm * .02), midDim + coolB);
   const floorTint = packRgb(nearDim * (1 - storm * .06), nearDim, nearDim + coolB * .8);
   stage.parallaxLayer.drawParallax(seasonState, scroll, w, h, { farTint, midTint, floorTint });
   if (probe) probe.end('render.seasonalBackdrop', at);

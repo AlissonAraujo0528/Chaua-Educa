@@ -272,7 +272,9 @@ export class PixiStage {
   this.fgSnowLayer = new ParticlePoolLayer(root);
   this.fgLightningGfx = new Sprite(Texture.WHITE);
   this.fgLightningGfx.blendMode = 'screen';
-  root.addChild(this.fgLightningGfx);
+  this.vignetteSprite = new Sprite();
+  this.vignetteSprite.visible = false;
+  root.addChild(this.fgLightningGfx, this.vignetteSprite);
 
   this.victoryLeavesContainer = new Container();
   root.addChild(this.victoryLeavesContainer);
@@ -569,6 +571,7 @@ export class PixiStage {
   for (const bird of this.refugeFlock) bird.visible = false;
   this.birdHolder.visible = false;
   this.fgLightningGfx.visible = false;
+  this.vignetteSprite.visible = false;
   this.homeForegroundContainer.visible = false;
   this.homeLeafA.visible = false;
   this.homeLeafB.visible = false;
@@ -1387,6 +1390,18 @@ export class PixiStage {
    this.fgLightningGfx.setSize(width, height);
    this.fgLightningGfx.tint = 0xd9eaff;
    this.fgLightningGfx.alpha = Math.min(.66, fgFlash * .56);
+  }
+  if (!low) {
+   const vignetteAlpha = Math.min(0.42, 0.14 + storm * 0.18 + winter * 0.08 + (game.stage === 3 ? 0.06 : 0));
+   this.vignetteSprite.visible = true;
+   this.vignetteSprite.texture = this.textures.radialGradient(
+    'flight-vignette',
+    [[0, 'rgba(10, 26, 18, 0)'], [0.62, 'rgba(10, 26, 18, 0.04)'], [1, 'rgba(10, 26, 18, 0.72)']],
+    128, 0.25
+   );
+   this.vignetteSprite.position.set(0, 0);
+   this.vignetteSprite.setSize(width, height);
+   this.vignetteSprite.alpha = vignetteAlpha;
   }
 
   // Subtle edge & canopy attack badges while warnings remain active
