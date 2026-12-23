@@ -271,7 +271,7 @@
 
 .scene-caption {
   position: absolute;
-  bottom: clamp(86px, 12.5vh, 114px);
+  bottom: clamp(58px, 7.5vh, 78px);
   right: 6%;
   left: auto;
   max-width: min(360px, 42vw);
@@ -308,7 +308,7 @@
 
 .scene-caption .species-label {
   position: absolute;
-  top: -32px;
+  top: -26px;
   right: 6px;
   padding: 2px 9px;
   border-radius: 999px;

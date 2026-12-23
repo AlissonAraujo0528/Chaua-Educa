@@ -179,9 +179,10 @@
   gap: 7px;
   padding: 8px 13px;
   border-radius: 13px;
-  background: rgba(15, 36, 23, 0.72);
-  border: 1px solid rgba(255, 251, 231, 0.24);
-  box-shadow: 0 4px 12px rgba(10, 24, 16, 0.22);
+  background: rgba(15, 36, 23, 0.84);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 251, 231, 0.30);
+  box-shadow: 0 4px 12px rgba(10, 24, 16, 0.28);
   font-size: 11px;
   color: #fffbe7;
 }
@@ -194,8 +195,8 @@
 kbd {
   display: inline-grid;
   place-items: center;
-  background: rgba(255, 251, 234, 0.1882352941);
-  border: 1px solid rgba(249, 242, 215, 0.3333333333);
+  background: rgba(255, 251, 234, 0.26);
+  border: 1px solid rgba(249, 242, 215, 0.45);
   border-radius: 5px;
   min-width: 24px;
   padding: 2px 5px;
