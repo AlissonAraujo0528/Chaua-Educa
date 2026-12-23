@@ -265,7 +265,7 @@ function resize() {
     updateHomePreview();
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
     const openingLandscape=allowOpeningLandscape&&game.state==='countdown'&&orientation==='landscape';
-    if(openingLandscape||(game.state!=='countdown'&&allowOpeningLandscape))allowOpeningLandscape=false;
+    if(openingLandscape||(!openingFlight&&['playing','ended','trained'].includes(game.state)))allowOpeningLandscape=false;
     if(!openingFlight && !openingLandscape && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
         pauseFlight('A tela mudou de orientação. Confira os controles e continue quando estiver pronto.');
     }
