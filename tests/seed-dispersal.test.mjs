@@ -76,3 +76,17 @@ test('clearings never trigger damage or block quizzes', () => {
  assert.equal(opened, true);
  assert.equal(g.state, 'quiz');
 });
+
+test('dispersal mission advances on seed-dispersed events and caps at 3', async () => {
+ const { normalizeProgress, advanceProgress, completedMissions } = await import('../Chaua-Educa-main/js/missions.mjs');
+ let p = normalizeProgress(null);
+ assert.equal(p.seeds, 0);
+ p = advanceProgress(p, { type: 'seed-dispersed' });
+ p = advanceProgress(p, { type: 'seed-dispersed' });
+ assert.equal(p.seeds, 2);
+ assert.equal(completedMissions(p).some(m => m.id === 'dispersal'), false);
+ p = advanceProgress(p, { type: 'seed-dispersed' });
+ p = advanceProgress(p, { type: 'seed-dispersed' });
+ assert.equal(p.seeds, 3);
+ assert.equal(completedMissions(p).some(m => m.id === 'dispersal'), true);
+});

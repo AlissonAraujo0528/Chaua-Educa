@@ -212,7 +212,7 @@ export const game = new Game({ onEvent(event) {
         if(event.type==='stage'&&game.mode==='tranquilo')DB.saveChapterCheckpoint(player,chapterCheckpoint(game));
         if(event.type==='win'&&game.mode==='tranquilo')DB.saveChapterCheckpoint(player,null);
         DB.discoverEntries(discoveriesFor(event));
-        if(['fruit','correct','incorrect','stage','route-complete','win'].includes(event.type)) DB.advanceMissions(player,event);
+        if(['fruit','correct','incorrect','stage','route-complete','seed-dispersed','win'].includes(event.type)) DB.advanceMissions(player,event);
         if (event.type === 'fruit') DB.unlock(event.fruit);
         if (['correct','incorrect'].includes(event.type)) DB.recordDiscovery(player,event.questionId,event.type==='correct');
     }
@@ -717,7 +717,8 @@ function result() {
     renderFlightLearning();
     $('#journey-result').textContent=game.won?'Jornada concluída · Medalha do Reencontro':`${Math.floor(journeyProgress(game)*100)}% do caminho · ${STAGES[game.stage]}`;
     $('#new-record').hidden = !record || game.score === 0;
-    $('#score-breakdown').textContent=`Passagens ${game.scoreBreakdown.passage} · Alimentos ${game.scoreBreakdown.fruit} · Respostas ${game.scoreBreakdown.quiz} · Trilhas ${game.scoreBreakdown.route}. Valores já incluem os bônus da pena e da pimenta.`;
+    const seedSummary = game.dispersedSeeds > 0 ? ` · Sementes dispersadas ${game.dispersedSeeds}` : '';
+    $('#score-breakdown').textContent=`Passagens ${game.scoreBreakdown.passage} · Alimentos ${game.scoreBreakdown.fruit} · Respostas ${game.scoreBreakdown.quiz} · Trilhas ${game.scoreBreakdown.route}${seedSummary}. Valores já incluem os bônus da pena e da pimenta.`;
     $('#result-fruits').textContent = game.fruits; $('#result-correct').textContent = game.correct;
     const checkpoint=selectedMode==='tranquilo'&&!game.won?DB.chapterCheckpoint(player):null;
     $('#continue-chapter-result').hidden=!checkpoint;
