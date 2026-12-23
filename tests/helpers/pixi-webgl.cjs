@@ -39,10 +39,11 @@ function launchBrowser(name = 'chromium', options = {}) {
 async function installWebglHarness(page) {
  await page.addInitScript(() => {
   window.createTestWebglRenderer = async (canvas, { width, height, background = true, quality = 'high' } = {}) => {
+   const origin = location.origin;
    const [{ createPixiRenderer }, { Renderer }, { RenderTexture, unpremultiplyAlpha }] = await Promise.all([
-    import('/js/pixi-renderer.mjs'),
-    import('/js/render.mjs'),
-    import('/js/vendor/pixi/pixi-8.6.6.mjs')
+    import(`${origin}/js/pixi-renderer.mjs`),
+    import(`${origin}/js/render.mjs`),
+    import(`${origin}/js/vendor/pixi/pixi-8.6.6.mjs`)
    ]);
    if (width) canvas.width = width;
    if (height) canvas.height = height;
@@ -55,7 +56,8 @@ async function installWebglHarness(page) {
    pixi.warmup();
    let readbackTex = null;
    const extractRGBA = (w = canvas.width, h = canvas.height) => {
-    if (!readbackTex || readbackTex.width !== w || readbackTex.height !== h) {
+    const fresh = !readbackTex || readbackTex.width !== w || readbackTex.height !== h;
+    if (fresh) {
      readbackTex?.destroy(true);
      readbackTex = RenderTexture.create({ width: w, height: h, resolution: 1, antialias: false });
     }
@@ -65,6 +67,14 @@ async function installWebglHarness(page) {
      clear: true,
      clearColor: background ? [0, 0, 0, 1] : [0, 0, 0, 0]
     });
+    if (fresh) {
+     pixi.gpu.render({
+      container: pixi.stage.root,
+      target: readbackTex,
+      clear: true,
+      clearColor: background ? [0, 0, 0, 1] : [0, 0, 0, 0]
+     });
+    }
     const { pixels } = pixi.gpu.extract.pixels(readbackTex);
     unpremultiplyAlpha(pixels);
     return pixels;
