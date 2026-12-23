@@ -123,8 +123,11 @@ async function begin(page, name = 'Guardião da mata') {
         }),true);
         await page.keyboard.down('Space');
         assert.equal(await model(page,g=>g.held),true);
-        await playing(page);
-        assert.equal(await model(page,g=>g.held && g.vy < 0),true);
+        const startFlight=await page.waitForFunction(async()=>{
+            const {game}=await import('/js/script.js');
+            return game.state==='playing'?{state:game.state,held:game.held,vy:game.vy,y:game.y}:null;
+        },null,{timeout:20000,polling:16}).then(h=>h.jsonValue());
+        assert.equal(startFlight.held && startFlight.vy < 0,true,JSON.stringify(startFlight));
         await page.keyboard.up('Space');
         // Actual keyboard events, including release and glide.
         await page.keyboard.down('Space');
