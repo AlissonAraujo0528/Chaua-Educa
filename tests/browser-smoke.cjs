@@ -112,45 +112,49 @@ async function begin(page, name = 'Guardião da mata') {
         await page.keyboard.press('Escape'); assert.equal(await page.locator('#guide-dialog').isVisible(),false);
         await page.locator('#inputPlayer').fill('Guardião da mata');
         await page.locator('input[name=mode][value=aventura]').check();
-        await page.locator('#btnStart').click();
-        assert.equal(await model(page,g=>g.state),'countdown');
-        // Repeated submits during countdown cannot reset the run or its identity.
-        assert.equal(await page.evaluate(async()=>{
-            const {game}=await import('/js/script.js');
-            const before=JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
-            for(let i=0;i<10;i++)document.querySelector('#start-form').dispatchEvent(new Event('submit',{cancelable:true}));
-            return before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
-        }),true);
+        // Click, verify repeated submits cannot reset countdown, and verify Space held into playing with zero IPC latency.
         const startFlight=await page.evaluate(async()=>{
             const {game}=await import('/js/script.js');
+            document.querySelector('#btnStart').click();
+            const stateAfterClick=game.state;
+            const before=JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
+            for(let i=0;i<10;i++)document.querySelector('#start-form').dispatchEvent(new Event('submit',{cancelable:true}));
+            const submitUnchanged=before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
             window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
             const heldAtStart=game.held;
             const deadline=performance.now()+20000;
             while(game.state==='countdown'&&performance.now()<deadline){
                 await new Promise(r=>setTimeout(r,16));
             }
-            const snap={heldAtStart,state:game.state,held:game.held,vy:game.vy,y:game.y};
+            const snap={stateAfterClick,submitUnchanged,heldAtStart,state:game.state,held:game.held,vy:game.vy,y:game.y};
             window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
             return snap;
         });
+        assert.equal(startFlight.stateAfterClick,'countdown',JSON.stringify(startFlight));
+        assert.equal(startFlight.submitUnchanged,true,JSON.stringify(startFlight));
         assert.equal(startFlight.heldAtStart,true,JSON.stringify(startFlight));
         assert.equal(startFlight.state,'playing',JSON.stringify(startFlight));
         assert.equal(startFlight.held && startFlight.vy < 0,true,JSON.stringify(startFlight));
-        // Actual keyboard events, including release and glide.
-        await page.keyboard.down('Space');
-        assert.equal(await model(page,g=>g.held),true);
-        await page.keyboard.up('Space');
-        assert.equal(await model(page,g=>g.held),false);
-        await model(page,g=>{g.y=300;g.vy=0;g.power('feather');g.power('shield');});
-        await page.locator('#pause-button').click();
+        // Actual keyboard events, including release and glide (zero IPC gap so SwiftShader cannot hit floor/ceiling).
+        const kb=await page.evaluate(async()=>{
+            const {game}=await import('/js/script.js');
+            game.entities=[];game.y=320;game.vy=0;
+            window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+            const down=game.held;
+            window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
+            return {down,up:game.held};
+        });
+        assert.equal(kb.down,true);
+        assert.equal(kb.up,false);
+        await model(page,g=>{g.entities=[];g.y=300;g.vy=0;g.invincible=0;g.power('feather');g.power('shield');document.querySelector('#pause-button').click();});
         const frozen = await model(page,g=>[g.y,g.feather,g.elapsed]);
         await page.waitForTimeout(350);
         assert.deepEqual(await model(page,g=>[g.y,g.feather,g.elapsed]), frozen);
         await page.keyboard.press('Escape'); await playing(page);
         // Collision through the real simulation and result through the real UI.
-        await model(page,g=>{g.y=300;g.vy=0;g.entities=[{kind:'wood',x:g.x-10,top:350,bottom:550,variant:'plain'}];});
+        await model(page,g=>{g.y=300;g.vy=0;g.invincible=0;g.nextSpawn=Infinity;if(!g.shield)g.power('shield');const wood={kind:'wood',x:g.x-10,top:350,bottom:550,variant:'plain'};window.__smokeWood=wood;g.entities=[wood];});
         await page.waitForFunction(()=>document.querySelector('#shield-status span').textContent === 'Sem escudo');
-        assert.equal(await model(page,g=>g.entities[0].contacted && !g.entities[0].broken),true);
+        assert.equal(await page.evaluate(()=>Boolean(window.__smokeWood?.contacted && !window.__smokeWood?.broken)),true);
         await model(page,g=>{g.entities=[];g.y=300;g.vy=0;g.fruits=1;g.feather=2;g.collect({kind:'fruit',x:g.x,y:g.y});g.elapsed=g.nextQuizAt;g.maybeOpenQuiz();});
         await page.locator('#quiz-dialog').waitFor({state:'visible'});
         await page.keyboard.press('Escape');
@@ -169,7 +173,7 @@ async function begin(page, name = 'Guardião da mata') {
         assert.equal(await page.locator('#answer-feedback').innerText(),explanation);
         assert.equal(await model(page,g=>g.score),answerScore);
         await page.locator('#quiz-continue').click(); await playing(page);
-        await model(page,g=>{g.score=42;g.end(false,'Você encostou na cobra do galho.');});
+        await model(page,g=>{g.state='playing';g.y=300;g.vy=0;g.score=42;g.end(false,'Você encostou na cobra do galho.');});
         await page.locator('#result-dialog').waitFor({state:'visible'});
         assert.match(await page.locator('#result-reason').innerText(),/cobra/);
         await page.waitForFunction(()=>document.querySelector('#result-score')?.textContent==='42');

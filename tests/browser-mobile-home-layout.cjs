@@ -33,7 +33,8 @@ const out='test-results/mobile-home';fs.mkdirSync(out,{recursive:true});
      assert.match(boot.background,/forest\.webp/);
      assert.equal(boot.canvas,'hidden');
      assert.equal(boot.status,true);
-     await page.screenshot({path:path.join(out,`${engine}-loading.png`)});
+     // WebKit blocks page.screenshot() on fonts.ready while an initial subresource route is held.
+     if(engine!=='webkit')await page.screenshot({path:path.join(out,`${engine}-loading.png`)});
     }finally{continueLoading();}
    }else await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.locator('#start-training:not([disabled])').waitFor();
