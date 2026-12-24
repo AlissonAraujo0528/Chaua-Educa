@@ -19,8 +19,17 @@ const THUNDER_CLIPS = Object.freeze([
 const THUNDER_MIX_BOOST = 1.58;
 const SHORT_VOLUME_TYPES = new Set(['countdown','feather-end','pepper-end','shield-kept','seed-dispersed']);
 const WARNING_VOLUME_TYPES = new Set(['snake-warning','hawk-warning']);
+const DUCKING_TYPES = new Set(['snake-warning','hawk-warning','stage','refuge','route-complete','win','shield-break']);
+const FRUIT_STREAK_RATIO = Object.freeze([1, 1.06, 1.12, 1.19, 1.26, 1.33]);
+const SEASONAL_PROFILES = Object.freeze([
+    Object.freeze({windBase: 760}), // spring
+    Object.freeze({windBase: 860}), // summer
+    Object.freeze({windBase: 690}), // autumn
+    Object.freeze({windBase: 620}), // winter
+    Object.freeze({windBase: 800}) // refuge approach
+]);
 
-// Local wind ambience plus two CC0 real thunder recordings. No synthesized thunder crackle.
+// Local wind/rain ambience plus two CC0 real thunder recordings. No synthesized thunder or bird calls.
 export class ForestAudio {
     constructor(contextFactory=()=>new (window.AudioContext||/** @type {any} */ (window).webkitAudioContext)(), fetchThunder=url=>fetch(url)) {
         this.contextFactory=contextFactory;this.enabled=false;this.context=null;
@@ -32,6 +41,11 @@ export class ForestAudio {
         this.thunderAttempts=0;
         this.thunderVoices=new Set();
         this.fetchThunder=fetchThunder;
+        this.fruitStreak=0;
+        this.lastFruitAt=-Infinity;
+        this.duckUntil=0;
+        this.rainFilter=null;
+        this.rainGain=null;
     }
     setVolume(value) {
         this.volume=Number.isFinite(value)?Math.max(0,Math.min(1,value)):.7;
@@ -62,13 +76,19 @@ export class ForestAudio {
                 this.filter=c.createBiquadFilter();this.filter.type='lowpass';this.filter.frequency.value=900;
                 this.ambient=c.createGain();this.ambient.gain.value=0;
                 this.wind.connect(this.filter).connect(this.ambient).connect(this.master);
+                // Reuse the single wind buffer for a soft bandpass rain layer (no extra AudioBuffer).
+                this.rainFilter=c.createBiquadFilter();this.rainFilter.type='bandpass';this.rainFilter.frequency.value=2400;
+                if(this.rainFilter.Q?.setValueAtTime)this.rainFilter.Q.setValueAtTime(.7,c.currentTime);
+                else if(this.rainFilter.Q)this.rainFilter.Q.value=.7;
+                this.rainGain=c.createGain();this.rainGain.gain.value=0;
+                this.wind.connect(this.rainFilter).connect(this.rainGain).connect(this.master);
                 this.wind.start();
             }
             if(['suspended','interrupted'].includes(this.context.state)&&this.visible)this.context.resume().catch(()=>{});
             this.master.gain.setTargetAtTime(this.visible?this.volume:0,this.context.currentTime,.04);
             this.prewarmThunder();
             return true;
-        } catch { this.context=null;this.thunderBuffer=null;this.thunderLoading=null;return false; }
+        } catch { this.context=null;this.thunderBuffer=null;this.thunderLoading=null;this.rainFilter=null;this.rainGain=null;return false; }
     }
     tone(frequency,when,duration=.18,volume=.045,type='sine',end=frequency) {
         if(this.voices>=24)return;
@@ -97,18 +117,36 @@ export class ForestAudio {
         try {
             if(type==='flap') {
                 if(now-this.lastFlap<.15)return;
-                this.lastFlap=now;this.tone(210,now,.09,.15,'triangle',70);this.tone(140,now+.02,.07,.12,'sine',50);return;
+                this.lastFlap=now;
+                const jitter=1+Math.sin(now*17.3)*.045;
+                this.tone(210*jitter,now,.09,.15,'triangle',70*jitter);
+                this.tone(140*jitter,now+.02,.07,.12,'sine',50*jitter);
+                return;
             }
             if(type==='flock-greeting'){
                 this.tone(1620,now,.085,.075,'sine',2450);
                 this.tone(2250,now+.105,.14,.067,'sine',1550);
                 return;
             }
+            if(DUCKING_TYPES.has(type)){
+                this.duckUntil=Math.max(this.duckUntil,now+(WARNING_VOLUME_TYPES.has(type)?.65:.9));
+            }
+            let pitchRatio=1;
+            if(type==='fruit'){
+                this.fruitStreak=(now-this.lastFruitAt<=2.2)?Math.min(FRUIT_STREAK_RATIO.length-1,this.fruitStreak+1):0;
+                this.lastFruitAt=now;
+                pitchRatio=FRUIT_STREAK_RATIO[this.fruitStreak];
+            }
             const seq = notes[type];
             const vol = WARNING_VOLUME_TYPES.has(type) ? .24 : SHORT_VOLUME_TYPES.has(type) ? .09 : .18;
             const wave = type === 'shield-break' || WARNING_VOLUME_TYPES.has(type) ? 'triangle' : 'sine';
             for (let i = 0; i < seq.length; i++) {
-                this.tone(seq[i], now + i * .075, .18, vol, wave);
+                this.tone(seq[i]*pitchRatio, now + i * .075, .18, vol, wave);
+            }
+            if(type==='seed-dispersed'){
+                this.tone(1046, now + .21, .22, .055, 'sine', 1175);
+            }else if(type==='shield-break'){
+                this.tone(110, now + .03, .16, .16, 'triangle', 55);
             }
         } catch { /* Audio failure never blocks the game. */ }
     }
@@ -145,6 +183,9 @@ export class ForestAudio {
     beginFlight() {
         this.stopThunder();
         this.lastThunderStrike=-1;
+        this.fruitStreak=0;
+        this.lastFruitAt=-Infinity;
+        this.duckUntil=0;
         if(!this.thunderBuffer&&this.thunderAttempts<3)this.thunderLoadFailed=false;
     }
     stopThunder() {
@@ -196,9 +237,16 @@ export class ForestAudio {
             source.start(start,clip.offset,usable);
         } catch { /* Browser audio interruption must not affect the game. */ }
     }
-    update(state,visible,time,stage,rain=0,storm=0,wind=0) {
+    seasonProfile(stage=0, progress=0) {
+        if(progress>=.85||stage>=4)return SEASONAL_PROFILES[4];
+        const idx=Math.max(0,Math.min(3,Math.trunc(stage||0)));
+        return SEASONAL_PROFILES[idx];
+    }
+    update(state,visible,time,stage,rain=0,storm=0,wind=0,context=null) {
         if(!this.context || this.context.state==='closed')return;
         try {
+        const progress=Number.isFinite(context?.progress)?Math.max(0,Math.min(1,context.progress)):0;
+        const pepper=Number.isFinite(context?.pepper)?Math.max(0,context.pepper):0;
         if(this.visible!==visible){
             this.visible=visible;
             if(!visible){
@@ -208,15 +256,15 @@ export class ForestAudio {
             this.master.gain.setTargetAtTime(this.enabled&&visible?this.volume:0,this.context.currentTime,.025);
             // Muting a gain node does NOT stop Biquad processing. Suspend the
             // audio graph when hidden and resume it on focus restoration.
-            const context=this.context;
-            if(!visible&&context.state==='running'){
-                context.suspend().then(()=>{
+            const audioCtx=this.context;
+            if(!visible&&audioCtx.state==='running'){
+                audioCtx.suspend().then(()=>{
                     // Focus may have returned before suspension completed.
-                    if(this.visible&&this.enabled&&context.state==='suspended')
-                        return context.resume();
+                    if(this.visible&&this.enabled&&audioCtx.state==='suspended')
+                        return audioCtx.resume();
                 }).catch(()=>{});
-            }else if(visible&&this.enabled&&context.state==='suspended'){
-                context.resume().catch(()=>{});
+            }else if(visible&&this.enabled&&audioCtx.state==='suspended'){
+                audioCtx.resume().catch(()=>{});
             }
         }
         // Pause and dialogs cut weather immediately. The home ambience still
@@ -230,6 +278,10 @@ export class ForestAudio {
             if(active)gain.setTargetAtTime(.2,now,.06);
             else{
                 gain.setValueAtTime(0,now);
+                if(this.rainGain){
+                    this.rainGain.gain.cancelScheduledValues(now);
+                    this.rainGain.gain.setValueAtTime(0,now);
+                }
                 this.stopThunder();
             }
         }
@@ -237,6 +289,7 @@ export class ForestAudio {
         if(!stormVisible&&this.thunderVoices.size)this.stopThunder();
         if(!active||c.state!=='running')return;
         const audibleStorm=stormVisible?storm:0;
+        const audibleRain=stormVisible?rain:rain*.35;
         if(audibleStorm>.05){
             const strike=lightningStrikeAt(time);
             if(strike.active&&strike.index!==this.lastThunderStrike){
@@ -246,8 +299,18 @@ export class ForestAudio {
         }
         if(c.currentTime>=this.nextFilter){
             this.nextFilter=c.currentTime+.1;
-            const windFrequency = 750 + Math.sin(time * .6) * 180 + stage * 90 + wind * 350;
+            const profile=this.seasonProfile(stage,progress);
+            const turboBoost=pepper>0?450:0;
+            const windFrequency = profile.windBase + Math.sin(time * .6) * 180 + wind * 350 + turboBoost;
             this.filter.frequency.setTargetAtTime(windFrequency + rain * 1450 + storm * 450,c.currentTime,.5);
+            const ducked=c.currentTime<this.duckUntil?.45:1;
+            const ambientTarget=(.18+wind*.05+audibleStorm*.06)*ducked;
+            this.ambient.gain.setTargetAtTime(ambientTarget,c.currentTime,.18);
+            if(this.rainGain&&this.rainFilter){
+                const rainTarget=Math.min(.22,audibleRain*.15+audibleStorm*.06)*ducked;
+                this.rainGain.gain.setTargetAtTime(rainTarget,c.currentTime,.25);
+                this.rainFilter.frequency.setTargetAtTime(2200+audibleRain*900+audibleStorm*300,c.currentTime,.3);
+            }
         }
         } catch { /* Device interruption must not stop the rendering loop. */ }
     }
