@@ -260,17 +260,21 @@ async function begin(page, name = 'Guardião da mata') {
             await touch.locator('#guide-dialog .primary').click();
             if(viewport.width===320){
                 await begin(touch,'Voo compacto');
+                await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;g.invincible=99;});
                 assert.equal(await touch.locator('.power-bar').evaluate(bar=>[...bar.children].every(chip=>{
                     const r=chip.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth;
                 })),true);
                 assert.equal(await touch.locator('.orientation-hint').evaluate(hint=>getComputedStyle(hint).display==='none'||hint.getBoundingClientRect().top>=document.querySelector('.power-bar').getBoundingClientRect().bottom),true);
+                await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];});
                 await touch.locator('#pause-button').tap();await touch.locator('#pause-dialog .back-home').tap();
             }
         }
         await touch.setViewportSize({width:844,height:390}); await begin(touch,'Voo de lado');
+        await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;g.invincible=99;});
         const flapBounds=await touch.locator('#flap-button').boundingBox();
         assert.ok(flapBounds.y+flapBounds.height<=390 && flapBounds.x+flapBounds.width<=844);
         assert.equal(await touch.evaluate(()=>document.documentElement.scrollHeight<=innerHeight),true);
+        await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];});
         await touch.locator('#pause-button').tap(); await touch.locator('#pause-dialog').waitFor({state:'visible'});
         console.log('PASS layout: 320×568, 390×844, 768×1024, 844×390, 1440×960');
         assert.deepEqual(failures, []);
