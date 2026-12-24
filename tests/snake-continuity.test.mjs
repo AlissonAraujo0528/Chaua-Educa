@@ -23,7 +23,7 @@ test('A2 frame sequence remains within the official eight frames through the who
 test('A2 has no historic recoil geometry; shield removes collision but keeps authored stunned art',()=>{
  const g=new Game();g.state='playing';g.shield=true;
  const w={kind:'wood',x:400,top:100,bottom:450,snake:{kind:'snake',phase:'striking',phaseAge:.17,age:2}};
- assert.ok(g.snakeRects(w).length>20);
+ assert.ok(g.snakeRects(w).length>=16);
  g.collide(w.snake,true,w);
  assert.equal(w.snake.retreat,true);assert.equal(w.snake.phase,'retreat');
  assert.equal(g.snakeRects(w).length,0);

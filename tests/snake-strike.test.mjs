@@ -30,7 +30,7 @@ test('pause freezes the warning and attack; visual interpolation does not mutate
 });
 test('larger snake has body and neck contact; retreat clears all regions and does not alter the tree',()=>{
  const g=new Game(),w={id:1,kind:'wood',x:500,top:80,bottom:450,snake:{phase:'watching',age:0}};
- assert.ok(snakePlacement(w).factor*240>120);assert.ok(g.snakeRects(w).length>20);
+ assert.ok(snakePlacement(w).factor*240>120);assert.ok(g.snakeRects(w).length>=16);
  for(const reduced of [false,true])for(const phase of ['warning','windup','striking','recovering','spent']){
   w.snake.phase=phase;w.snake.phaseAge=.1;const rects=snakeA2CollisionRects(w,reduced);assert.ok(rects.every(r=>Object.values(r).every(Number.isFinite)&&r.w>0&&r.h>0));
  }

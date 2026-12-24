@@ -13,26 +13,26 @@ const winterPath='../assets/Seasons/Winter/';
 const framesOf=(frames)=>frames.map(frame=>({rect:frame.rect,anchor:frame.anchor}));
 
 const SNAKE_HASHES=Object.freeze({
- idle:'91c1a3e253f3935fe86923c642eb918509033949f67a1cdcb1c011951b127311',
- attack:'9981f76b27ab67845b2683a06b402e85c4386593fbad6b0bd45662c6e12d1b4e',
+ idle:'44a74d5e8ce1f6b7bc60b0d52893673814496e46568e91d29cb047d41f23d64d',
+ attack:'1ee0f7c280fae6dc8f26e4c9a2e18c95ef0dccd9637396683b4cc037f4b307e7',
  stunned:'d0f12f60db0bd509a74b41008a88c205d72169ac6b219524bd220763dad5a493',
- high:'85604af43f46e6df1e2a1055e5dfa16b9c1be65ece4a78554bcf8572d64e5194',
- sweep:'55dc424e1cc89756076d32d14106e72b978c25f9f899c07c260bd2a462b517dc',
+ high:'eedd02a382add6081e6aa5dd8c56bbf9689363c05d90e5b6e248a409eb445cb9',
+ sweep:'20c3673cacf2f8b80a34393b077cd9782d2358dc27243c5b751862278216ea92',
 });
 
 export const ACTION_SHEET_DEFS=Object.freeze({
  'parrot-flight':{...grid('../public/parrot/fly/flight.webp',4,2,256),
-  sha256:'a0aae8104778dd8891863b808adbff35ed5a9fb7e4091dd17345e2710b85b064'},
+  sha256:'c6fda115d7654bb4aefb6a7b6187b803ab06ba41e28de765fa3ce97c4209acb3'},
  'parrot-bite':{...grid('../public/parrot/animations/bite.webp',2,1,256),
-  sha256:'acf8ce08840e37fac7c0f92e934360442296ca160aab874cd6e1eefbcb965bf8'},
+  sha256:'0ad83d7ea10b16db1dbaeb216c86263e27b3957a184ff24ee0827ccfd51e05c4'},
  'parrot-impact':{...grid('../public/parrot/animations/impact.webp',3,2,256),
-  sha256:'11fd0c99325e943f388289da94819e9703b3ddbc5af99deccc88a93c59da4ec3'},
+  sha256:'45760288501817b9aa90c5304b4008b7371027868165c2fc87ec1312fdc38a24'},
  'hawk-flight':{...grid('../public/hawk/fly/flight.webp',4,2,320),
-  sha256:'3bddfd278dbe6377e57fc18d36f593b0178737f08ed6b37f447e4df444c32d9b'},
+  sha256:'e2c78a5416072ef2938e671493fcfa448a5a03a4c871cf13f9ba3b453b2c36a5'},
  'hawk-strike':{...grid('../public/hawk/animations/strike.webp',2,2,320),
-  sha256:'da6f4105fc561af38792a86fe11ddaa7f050ecb827b94cfef6c05ada06f87238'},
+  sha256:'dac954e70952c91f86b348b6fe33f291f72c688f8fce91064370706afd4b6e4d'},
  'hawk-stunned':{...grid('../public/hawk/animations/stunned.webp',3,2,320),
-  sha256:'3ae1b5a8fe18e8f88663c61015f2cea5c1e21a617f7b983c0366bef63bacf201'},
+  sha256:'fd00205d47a16b0491f99d04d7239eabe47f65666d7dc51ac53e95563de5bf86'},
 });
 export const SNAKE_A2_GRID=Object.freeze({columns:4,rows:2,cell:384,anchorX:192,anchorY:352});
 export const SNAKE_SHEET_DEFS=Object.freeze(Object.fromEntries(Object.entries({
