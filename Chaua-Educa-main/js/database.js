@@ -1,4 +1,5 @@
 import {CHECKPOINT_KEY,normalizeCheckpoint} from './chapter-checkpoints.mjs';
+import {DAILY_STORAGE_KEY,normalizeDailyRecord,advanceDailyRecord} from './daily-flight.mjs';
 import {FOOD_IDS} from './foods.mjs';
 import { normalizeProgress, advanceProgress } from './missions.mjs';
 import { activeProbe } from './perf-hooks.mjs';
@@ -173,6 +174,29 @@ export default class DB {
         const rows=(Array.isArray(stored)?stored:[]).filter(r=>r&&typeof r.player==='string'&&r.player.trim().toLowerCase()!==lower);
         if(checkpoint)rows.push({player:name,checkpoint});
         this.safeWrite(CHECKPOINT_KEY,rows);
+    }
+
+    static dailyRecord(player) {
+        const stored = this.readObject(DAILY_STORAGE_KEY, []);
+        const row = this.findPlayerRow(stored, player);
+        return normalizeDailyRecord(row?.daily);
+    }
+
+    /** @param {string} player @param {{key?: string, score?: number, won?: boolean}} [options] */
+    static recordDailyFlight(player, { key = '', score = 0, won = false } = {}) {
+        const name = this.normalizePlayerName(player);
+        if (name.length < 3 || name.length > 24 || typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+            return normalizeDailyRecord(null);
+        }
+        const stored = this.readObject(DAILY_STORAGE_KEY, []);
+        const lower = name.toLowerCase();
+        const rows = (Array.isArray(stored) ? stored : []).filter(
+            r => r && typeof r.player === 'string' && r.player.trim().toLowerCase() !== lower
+        );
+        const next = advanceDailyRecord(this.dailyRecord(name), { key, score, won });
+        rows.push({ player: name, daily: next });
+        this.safeWrite(DAILY_STORAGE_KEY, rows);
+        return next;
     }
 
     static upsertPlayerScore(playerName, score, mode = 'aventura') {

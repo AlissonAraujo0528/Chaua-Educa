@@ -1,4 +1,7 @@
 import {readBuildProvenance} from './build-provenance.mjs';
+import {dailyKey, dailyLabel, dailySeed} from './daily-flight.mjs';
+import {sanctuaryState} from './sanctuary-progress.mjs';
+import {downloadGuardianCard} from './guardian-card.mjs';
 import {MatchPerformance,exportMatchReports,MATCH_PERF_SETTING} from './match-performance.mjs';
 import {seededRandom} from './encounters.mjs';
 import {FlightCues, nativeKeyboardTarget} from './flight-accessibility.mjs';
@@ -377,8 +380,10 @@ function settleOpeningViewport() {
 }
 // Start only after the optional browser orientation request. This prevents
 // the normal resize-on-rotation safeguard from pausing the countdown itself.
-async function launchFlight(training = false, checkpoint = null, benchmark = null) {
+let activeDailyKey = '';
+async function launchFlight(training = false, checkpoint = null, benchmark = null, daily = false) {
     training = training === true;
+    activeDailyKey = daily === true ? dailyKey() : '';
     if(openingFlight || graphicsBlocked || pixiScene?.isContextLost || !assetsReady || !['menu','ended','trained'].includes(game.state)) return;
     openingFlight = true;
     if(mobileDevice)/** @type {HTMLElement | null} */ (document.activeElement)?.blur?.();
@@ -433,7 +438,8 @@ function start(training = false, checkpoint = null, benchmark = null) {
             /** @type {any} */ (game).viewWidth=Math.max(960,Math.ceil(view.worldLeft+view.worldWidth));
             /** @type {any} */ (game).viewLeft=Math.floor(view.worldLeft);
         }
-        if(training)game.startTutorial();
+        if(training){activeDailyKey='';game.startTutorial();}
+        else if(activeDailyKey){selectedMode='tranquilo';game.start('tranquilo',DB.reviewTopics(player),dailySeed(activeDailyKey));}
         else if(checkpoint){selectedMode='tranquilo';game.resumeChapter(checkpoint,DB.reviewTopics(player));}
         else game.start(selectedMode,DB.reviewTopics(player),fixedTestSeed===null?undefined:fixedTestSeed);
     }
@@ -993,12 +999,22 @@ function showMissions(fromResult=false) {
     const progress=DB.missionProgress(name);
     $('#missions-player').textContent=`${name} · ${progressTitle(progress)}`;
     $('#missions-summary').textContent=`${completedMissions(progress).length}/${MISSIONS.length} selos conquistados. Jogue no seu ritmo: ambos os modos contam.`;
+    const sanctuary=sanctuaryState(progress);
+    if($('#sanctuary-summary'))$('#sanctuary-summary').textContent=`Santuário da Mata: ${sanctuary.label} (nível ${sanctuary.level}/4) · ${sanctuary.saplings}/3 mudas cultivadas.`;
     $('#missions-storage').textContent=DB.storageAvailable?'Progresso salvo por nome neste navegador. Use sempre o mesmo nome.':'Armazenamento indisponível: o progresso novo fica apenas nesta sessão.';
     renderMissions($('#mission-items'),progress);
     openDialog('#missions-dialog');
 }
 $('#open-missions').addEventListener('click',()=>showMissions());
 $('#result-missions').addEventListener('click',()=>showMissions(true));
+$('#download-guardian-card')?.addEventListener('click',()=>{
+    void downloadGuardianCard({player,progress:DB.missionProgress(player),score:game.score,seedsRun:game.dispersedSeeds||0,dailyKey:activeDailyKey,won:game.won});
+});
+$('#missions-guardian-card')?.addEventListener('click',()=>{
+    const name=($('#inputPlayer')?.value||'').trim()||player||'Guardião da Mata';
+    const progress=DB.missionProgress(name);
+    void downloadGuardianCard({player:name,progress,score:0,seedsRun:0,dailyKey:'',won:progress.arrivals>=1});
+});
 $('#missions-dialog').addEventListener('close',()=>{
     if(returnToMissionsResult){returnToMissionsResult=false;openDialog('#result-dialog');$('#result-missions').focus();}
 });
@@ -1006,8 +1022,23 @@ $('#missions-dialog').addEventListener('close',()=>{
 function updateTrainingButton(){
     $('#start-training').disabled=graphicsBlocked||!assetsReady;
     $('#start-training').textContent=DB.tutorialCompleted()?'Repetir treino de voo':'Experimentar o voo · treino seguro';
+    const dailyBtn=$('#start-daily');
+    if(dailyBtn){
+        dailyBtn.disabled=graphicsBlocked||!assetsReady;
+        const rec=DB.dailyRecord(($('#inputPlayer')?.value||'').trim()||player);
+        const today=dailyKey();
+        dailyBtn.textContent=rec.completedKey===today
+            ? `Voo do Dia concluído · ${dailyLabel(today)}`
+            : `Voo do Dia · ${dailyLabel(today)}`;
+    }
 }
 $('#start-training').addEventListener('click',()=>{ void launchFlight(true); });
+$('#start-daily')?.addEventListener('click',()=>{
+    const input=$('#inputPlayer');
+    const name=(input?.value||'').trim();
+    if(name.length>=3&&name.length<=24){player=name;DB.writeObject('chaua-last-player',player);}
+    void launchFlight(false,null,null,true);
+});
 $('#training-again').addEventListener('click',()=>{ void launchFlight(true); });
 $('#training-home').addEventListener('click',home);
 $('#training-dialog').addEventListener('cancel',event=>{event.preventDefault();home();});
