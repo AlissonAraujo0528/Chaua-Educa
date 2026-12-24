@@ -855,7 +855,8 @@ function frame(time) {
     const sceneTime = game.state === 'menu' ? time / 1000 : (game.sceneTime ?? game.elapsed);
     forestAudio.update(game.state,!audioInterrupted&&!document.hidden,sceneTime,game.stage,
         journeyRain(game, game.tutorial), journeyStorm(game, game.mode, game.tutorial),
-        journeyWind(game, game.mode, game.tutorial));
+        journeyWind(game, game.mode, game.tutorial),
+        {progress:game.tutorial?0:journeyProgress(game),pepper:game.pepper||0,feather:game.feather||0});
     if(document.hidden){
         wasDocumentHidden=true;
         matchPerformance.frame(time,game,quality,renderer,0,false);
