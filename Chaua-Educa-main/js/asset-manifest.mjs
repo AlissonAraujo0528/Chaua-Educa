@@ -15,7 +15,7 @@ const framesOf=(frames)=>frames.map(frame=>({rect:frame.rect,anchor:frame.anchor
 const SNAKE_HASHES=Object.freeze({
  idle:'44a74d5e8ce1f6b7bc60b0d52893673814496e46568e91d29cb047d41f23d64d',
  attack:'1ee0f7c280fae6dc8f26e4c9a2e18c95ef0dccd9637396683b4cc037f4b307e7',
- stunned:'d0f12f60db0bd509a74b41008a88c205d72169ac6b219524bd220763dad5a493',
+ stunned:'024e0ce91ad63a382f981cfc7c4762fda1c022763ee59eca864033646f71b4cb',
  high:'eedd02a382add6081e6aa5dd8c56bbf9689363c05d90e5b6e248a409eb445cb9',
  sweep:'20c3673cacf2f8b80a34393b077cd9782d2358dc27243c5b751862278216ea92',
 });
@@ -79,8 +79,8 @@ export const BASE_ASSETS=Object.freeze({
  forest:{...asset('../assets/v3/forest.webp',1920,1080),sha256:'008a908e96d7a59f0b13f88638b95dc99a30c099f49f18be635124b19b6b8d46'},
  'flock-refuge':{...asset('../assets/v10/refugio-do-bando.webp',1088,816),sha256:'c12525a833d66a66a9034deb34e1488e374d6aa80b8ed9ff1babd195a57ba7b5'},
  'refuge-foliage':{...asset('../assets/v10/refugio-folhagem.webp',512,256),sha256:'e2ee299ea4bb86952ed65975e0d24f96a2c3d2245628d535014a919de0b659f0'},
- feather:{...asset('../assets/v4/feather.webp',384,384),sha256:'c282415589599d1a1dbafa164b2cadf72118b3e580d4a5a284b5d57f8f9be2d9'},
- shield:{...asset('../assets/v4/shield.webp',384,384),sha256:'d44bef00c3e701f09c2d6a29f55a26e47c0933b5aba33f3c204e5bc5f00a1e67'},
+ feather:{...asset('../assets/v4/feather.webp',384,384),sha256:'4aba2165a8fb77b8e0a5b820b482264925386ab92e6c6d18059f6707da69cadd'},
+ shield:{...asset('../assets/v4/shield.webp',384,384),sha256:'d40da94814d9c26aba6c147b39853dabe8ac31d983a782e46e1d199c174e5590'},
  'tree-variants':{...grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),sha256:'5a6cfa694a65da6e5e262f86d840468b928de9219737415be7874059be3ad4b6'},
  'season-particles':{...grid('../assets/v10/season-particles.webp',2,2,128),sha256:'c0cffabe6671020f16977826601a8ef8dd25503e2b757891ecc9aeec09eff254'},
  'clay-breath':{...grid('../assets/v10/clay-breath.webp',4,1,128),sha256:'fc47fa21750ee9b10b63b5408b51081069bbf20e22045cbdb118c65a58e8504c'},

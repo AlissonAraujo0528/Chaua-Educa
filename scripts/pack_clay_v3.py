@@ -53,7 +53,7 @@ SPECS = [
         "cols": 3, "rows": 2, "cell": 320, "margin": 12, "dy": 0,
         "manifest_key": "hawk-stunned",
     },
-    # Wave 3 — Snake (4 of 5; stunned pending image quota reset)
+    # Wave 3 — Snake (5/5 complete!)
     {
         "src": ARTIFACTS / "clay_snake_idle_v3_1798138075785.jpg",
         "dst": ROOT / "Chaua-Educa-main/public/snake/base/idle.webp",
@@ -77,6 +77,25 @@ SPECS = [
         "dst": ROOT / "Chaua-Educa-main/public/snake/attack/sweep.webp",
         "cols": 4, "rows": 2, "cell": 384, "margin": 42, "dx": -44, "dy": 22,
         "manifest_key": "snake-sweep",
+    },
+    {
+        "src": ARTIFACTS / "clay_snake_stunned_v3_1798146472621.jpg",
+        "dst": ROOT / "Chaua-Educa-main/public/snake/reactions/stunned.webp",
+        "cols": 4, "rows": 2, "cell": 384, "margin": 42, "dx": -44, "dy": 22,
+        "manifest_key": "snake-stunned",
+    },
+    # Power-up icons (2/2 complete!)
+    {
+        "src": ARTIFACTS / "clay_feather_v3_1798146487589.jpg",
+        "dst": ROOT / "Chaua-Educa-main/assets/v4/feather.webp",
+        "cols": 1, "rows": 1, "cell": 384, "margin": 24, "dy": 0,
+        "manifest_key": "icon-feather",
+    },
+    {
+        "src": ARTIFACTS / "clay_shield_v3_1798146486878.jpg",
+        "dst": ROOT / "Chaua-Educa-main/assets/v4/shield.webp",
+        "cols": 1, "rows": 1, "cell": 384, "margin": 24, "dy": 0,
+        "manifest_key": "icon-shield",
     },
 ]
 
@@ -256,6 +275,16 @@ def main():
             )
             if count != 1:
                 raise RuntimeError(f"Failed to update SNAKE_HASHES[{s_key}] in asset-manifest.mjs")
+        elif r["key"].startswith("icon-"):
+            i_key = r["key"].removeprefix("icon-")
+            am_text, count = re.subn(
+                rf"(\b{re.escape(i_key)}:\{{[^}}]*?sha256:')[0-9a-f]{{64}}(')",
+                rf"\g<1>{r['sha256']}\g<2>",
+                am_text,
+                count=1,
+            )
+            if count != 1:
+                raise RuntimeError(f"Failed to update icon {i_key} in asset-manifest.mjs")
         else:
             pattern = rf"('{re.escape(r['key'])}':\{{[^}}]*?sha256:')[0-9a-f]{{64}}(')"
             am_text, count = re.subn(pattern, rf"\g<1>{r['sha256']}\g<2>", am_text, count=1)
