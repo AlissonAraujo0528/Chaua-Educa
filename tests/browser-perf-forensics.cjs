@@ -17,7 +17,7 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
   await page.evaluate(async()=>{
    const {game}=await import('/js/script.js');
    game.start('aventura',[],34788);
-   game.state='playing';game.snapshot();
+   game.state='playing';game.invincible=99;game.nextSpawn=Infinity;game.snapshot();
    game.collect({kind:'fruit',x:350,y:260,variety:0,route:-19,collected:false});
   });
   await page.waitForTimeout(1400);

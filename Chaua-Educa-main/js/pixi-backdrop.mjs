@@ -8,6 +8,8 @@ import {colorInfo} from './pixi-bird.mjs';
 
 const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
 const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
+const DEFAULT_LIFE_STATE = Object.freeze({ elapsed: 0, mode: 'aventura', seed: 0 });
+const DEFAULT_PARTICLE_STATE = Object.freeze({ tutorial: true, elapsed: 0, mode: 'aventura', seed: 0 });
 
 function mixColor(a, b, t) {
  const r = Math.round(parseInt(a.slice(1, 3), 16) * (1 - t) + parseInt(b.slice(1, 3), 16) * t);
@@ -209,10 +211,10 @@ export function drawBackdrop(stage, time, offset = 0, stageIndex = 0, home = fal
   g.alpha = 0.10;
  }
 
- drawForestLifeLayer(stage, w, h, time, seasonDistance ?? { elapsed: 0, mode: 'aventura', seed: 0 }, rain, reduced, decoration === 'low', storm);
+ drawForestLifeLayer(stage, w, h, time, seasonDistance ?? DEFAULT_LIFE_STATE, rain, reduced, decoration === 'low', storm);
 
  if (seasonal) {
-  drawSeasonParticles(stage.seasonSink, images.get('season-particles'), w, h, time, seasonDistance ?? { tutorial: true, elapsed: 0, mode: 'aventura', seed: 0 }, reduced, decoration === 'low', wind, weatherMotion);
+  drawSeasonParticles(stage.seasonSink, images.get('season-particles'), w, h, time, seasonDistance ?? DEFAULT_PARTICLE_STATE, reduced, decoration === 'low', wind, weatherMotion);
  }
 
  if (fog > .002) {
@@ -274,12 +276,12 @@ export function drawBackdrop(stage, time, offset = 0, stageIndex = 0, home = fal
   stage.homeDesktopWash.visible = true;
   stage.homeDesktopWash.texture = stage.textures.linearGradient(
    'home-wash',
-   [[0, '#f1f2daef'], [.58, '#f0f1d9c4'], [1, '#e7edcb00']],
+   [[0, '#f1f2daef'], [.54, '#f0f1d9c4'], [.78, '#ebf0d454'], [1, '#e7edcb00']],
    128,
    false
   );
   stage.homeDesktopWash.position.set(0, 0);
-  stage.homeDesktopWash.setSize(w * .62, h);
+  stage.homeDesktopWash.setSize(w * .66, h);
   stage.homeMobileWashRect.visible = false;
   stage.homeMobileWashGrad.visible = false;
  }

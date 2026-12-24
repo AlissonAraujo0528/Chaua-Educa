@@ -1,7 +1,8 @@
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),playwright=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.REFINEMENT_BROWSER||'chromium',expectedVersion=require('../package.json').version;
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/three-screen-refinement';await fs.mkdir(out,{recursive:true});
  try{
   for(const [width,height] of [[384,706],[393,727],[320,480],[320,568],[844,390],[568,320],[1280,575],[1366,638],[1280,600],[1024,600],[768,600]]){

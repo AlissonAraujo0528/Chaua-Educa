@@ -1,8 +1,9 @@
 // Verify real geometry and hit targets, including desktop windows like the report.
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),playwright=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.PANEL_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/responsive-panels';await fs.mkdir(out,{recursive:true});
  try{
   for(const [width,height,mobile] of [[1366,768,false],[1280,575,false],[1024,576,false],[640,384,false],[320,568,true],[390,844,true],[844,390,true],[568,320,true]]){

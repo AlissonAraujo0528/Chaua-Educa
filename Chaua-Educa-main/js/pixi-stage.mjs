@@ -101,9 +101,8 @@ export class PixiStage {
    releaseImage: img => { if (img) this.textures.release(img); }
   };
 
-  this._snowEmitTarget = null;
-  this._rainEmitForeground = false;
-  this._waterEmitTarget = null;
+  this._viewScratch = { x: 0, y: 0, w: 0, h: 0, scale: 1, worldLeft: 0, worldTop: 0, worldWidth: 960, worldHeight: 640, portrait: false };
+  this._trailsDirty = false;
 
   this.setupLayers();
   this.setupEmitterSinks();
@@ -391,7 +390,6 @@ export class PixiStage {
      sp.texture = stage.textures.frame(sheet, sx, sy, sw, sh);
      sp.anchor.set(.5);
      sp.position.set(dx+dw/2, dy+dh/2);
-     sp.setSize(dw, dh);
      sp.alpha = alpha;
      sp.tint = 0xffffff;
      sp.rotation = rotation;
@@ -1059,7 +1057,9 @@ export class PixiStage {
   const resetCamera = !Number.isFinite(this.cameraTime) || sceneTime < this.cameraTime;
   this.cameraTop = advanceFlightCamera(baseView, game.y, resetCamera ? undefined : this.cameraTop, sceneTime - (this.cameraTime ?? sceneTime), reduced);
   this.cameraTime = sceneTime;
-  const view = { ...baseView, worldTop: this.cameraTop };
+  const view = this._viewScratch;
+  Object.assign(view, baseView);
+  view.worldTop = this.cameraTop;
   const s = view.scale;
 
   let shakeX = 0, shakeY = 0;
@@ -1109,7 +1109,7 @@ export class PixiStage {
   renderBounds.top = view.worldTop - (view.y + Math.abs(shakeY) + 64) / s;
   renderBounds.bottom = view.worldTop + (height - view.y + Math.abs(shakeY) + 64) / s;
   renderBounds.winter = winter; renderBounds.wind = wind;
-  renderBounds.gust = gust; renderBounds.rain = rain;
+  renderBounds.gust = gust; renderBounds.rain = rain; renderBounds.snow = snow;
 
   const treesAt = probe && probe.deep ? probe.begin('render.trees') : 0;
   for (let i = 0; i < game.entities.length; i++) {
@@ -1140,7 +1140,7 @@ export class PixiStage {
 
   // Player trails & power fades
   const trailsGfx = this.trailsGfx;
-  trailsGfx.clear();
+  if (this._trailsDirty) trailsGfx.clear();
   let hasTrails = false;
   if (game.feather > 0) {
    const rem = Math.min(1, game.feather / 3);
@@ -1231,6 +1231,7 @@ export class PixiStage {
    }
   }
   trailsGfx.visible = hasTrails;
+  this._trailsDirty = hasTrails;
 
   // Shield
   const auraAt = probe && probe.deep ? probe.begin('render.shieldAura') : 0;
@@ -1439,7 +1440,7 @@ export class PixiStage {
   const x = e.x + 29;
   const wind = reduced ? 0 : (renderBounds?.wind ?? journeyWind(game, game.mode, game.tutorial));
   const rain = game.surfaceWeather?.wet ?? (renderBounds?.rain ?? journeyRain(game, game.tutorial));
-  const snow = surfaceSnow(game);
+  const snow = renderBounds?.snow ?? surfaceSnow(game);
   const winter = renderBounds?.winter ?? winterAmount(game);
   for (let sIdx = 0; sIdx < 2; sIdx++) {
    const upper = sIdx === 0;
@@ -1473,13 +1474,13 @@ export class PixiStage {
  }
 
  drawSnake(sp, wood, reduced, snow, time, low, cold, animalWeather, trunkLean = 0) {
-  if (!isSnakeA2Ready()) throw new Error('Cobra A2 ainda não carregada.');
+  if (!isSnakeA2Ready()) { sp.visible = false; return; }
   const s = wood.snake, place = snakePlacement(wood);
   const pose = snakeA2Pose(s, reduced, this.snakePoseScratch);
   if (!pose) { sp.visible = false; return; }
   const factor = place.factor * snakeA2ArtScale(pose);
   const image = snakeA2Images.get(pose.key);
-  if (!image) throw new Error(`Sprite A2 ausente: ${pose.key}`);
+  if (!image) { sp.visible = false; return; }
   const { cell, anchorX, anchorY } = SNAKE_A2_GRID;
   const [sx, sy] = SNAKE_SHEET_DEFS[pose.key].frames[pose.frame].rect;
   const flip = snakeA2NeedsMirror(pose);
@@ -1640,7 +1641,7 @@ export class PixiStage {
   if (e.kind === 'fruit') {
    const food = FOODS[e.variety];
    const atlas = images.get('runtime-foods-0');
-   if (!food || !atlas) throw new Error('Required food atlas is unavailable');
+   if (!food || !atlas) { glow.visible = false; return; }
    glow.texture = this.textures.radialGradient('fruit-glow', [[0, '#ffffffaa'], [0.5, '#f4d87c44'], [1, '#ffffff00']], 128, 4 / 28);
    glow.position.set(e.x - 28 * pulse, e.y + (float - 28) * pulse);
    glow.setSize(56 * pulse, 56 * pulse);

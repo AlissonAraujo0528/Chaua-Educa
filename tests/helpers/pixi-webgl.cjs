@@ -1,5 +1,6 @@
 const fs = require('node:fs');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+const { chromium } = playwright;
 
 function resolveChromiumPath() {
  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
@@ -15,6 +16,23 @@ function launchChromium(options = {}) {
   args: ['--no-sandbox', ...args],
   ...rest
  });
+}
+
+function launchBrowser(name = 'chromium', options = {}) {
+ if (name === 'chromium') return launchChromium(options);
+ if (name === 'firefox') {
+  const { firefoxUserPrefs = {}, ...rest } = options;
+  return playwright.firefox.launch({
+   firefoxUserPrefs: {
+    'webgl.force-enabled': true,
+    'webgl.enable-webgl2': true,
+    'webgl.disabled': false,
+    ...firefoxUserPrefs
+   },
+   ...rest
+  });
+ }
+ return playwright[name].launch(options);
 }
 
 async function installWebglHarness(page) {
@@ -71,4 +89,4 @@ async function installWebglHarness(page) {
  });
 }
 
-module.exports = { resolveChromiumPath, launchChromium, installWebglHarness };
+module.exports = { resolveChromiumPath, launchChromium, launchBrowser, installWebglHarness };

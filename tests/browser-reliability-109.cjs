@@ -1,7 +1,8 @@
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),playwright=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.RELIABILITY_BROWSER||'chromium',root=process.env.GAME_URL||'http://127.0.0.1:5501/';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/reliability-109';await fs.mkdir(out,{recursive:true});
  try{
   for(const file of ['assets/v3/forest.webp','public/hawk/fly/flight.webp','public/snake/attack/high.webp']){

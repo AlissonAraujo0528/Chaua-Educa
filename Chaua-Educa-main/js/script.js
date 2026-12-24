@@ -235,16 +235,7 @@ export const game = new Game({ onEvent(event) {
 const clock = new FlightClock(game);
 const flightInput = new FlightInput(game, held => $('#flap-button').classList.toggle('is-held', held));
 
-function resize() {
-    const resizeProbe=activeProbe,resizeAt=resizeProbe?resizeProbe.begin('ui.resize'):0;
-    const style=getComputedStyle(app);
-    const insets=renderer.safeInsets||(renderer.safeInsets={top:0,right:0,bottom:0,left:0});
-    insets.top=parseFloat(style.getPropertyValue('--safe-top'))||0;
-    insets.right=parseFloat(style.getPropertyValue('--safe-right'))||0;
-    insets.bottom=parseFloat(style.getPropertyValue('--safe-bottom'))||0;
-    insets.left=parseFloat(style.getPropertyValue('--safe-left'))||0;
-    renderer.resize();
-    pixiScene?.resize?.(forestCanvas.width, forestCanvas.height);
+function updateHomePreview(){
     if(!$('#home').hidden){
         const preview=$('.home-preview'),slot=preview?.getBoundingClientRect();
         if(slot?.width>0&&slot.height>0){
@@ -260,6 +251,17 @@ function resize() {
             }:null;
         }else renderer.homePreview=null;
     }else renderer.homePreview=null;
+}
+function resize() {
+    const resizeProbe=activeProbe,resizeAt=resizeProbe?resizeProbe.begin('ui.resize'):0;
+    const style=getComputedStyle(app);
+    const insets=renderer.safeInsets||(renderer.safeInsets={top:0,right:0,bottom:0,left:0});
+    insets.top=parseFloat(style.getPropertyValue('--safe-top'))||0;
+    insets.right=parseFloat(style.getPropertyValue('--safe-right'))||0;
+    insets.bottom=parseFloat(style.getPropertyValue('--safe-bottom'))||0;
+    insets.left=parseFloat(style.getPropertyValue('--safe-left'))||0;
+    renderer.resize();
+    updateHomePreview();
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
     const openingLandscape=game.state==='countdown'&&orientation==='landscape'&&performance.now()<launchLandscapeGraceUntil;
     if(!openingFlight && !openingLandscape && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
@@ -277,7 +279,7 @@ function resize() {
 // Coalesce app/canvas resize observations and execute inside the next frame()
 // pass before drawing, preventing WebKit observer loops and avoiding stale
 // pre-layout backdrop allocations (e.g. menu height -> in-flight height).
-let needsResize=false;
+let needsResize=false,needsHomePreview=false;
 const layoutObserver=new ResizeObserver(()=>{
     needsResize=true;sceneDirty=true;
 });
@@ -288,7 +290,7 @@ const requestResize = () => { needsResize = true; sceneDirty = true; };
 window.addEventListener('resize', requestResize);
 // Keep the WebGL surface at its normal size while the keyboard is open.
 const homeMenu = $('#home');
-homeMenu.addEventListener('scroll',()=>{needsResize=true;},{passive:true});
+homeMenu.addEventListener('scroll',()=>{needsHomePreview=true;sceneDirty=true;},{passive:true});
 const playerInput = $('#inputPlayer');
 let restingMenuScroll = 0;
 function syncMobileViewport() {
@@ -506,7 +508,10 @@ function restoreFullscreenPause(){
 }
 document.addEventListener('fullscreenchange',()=>{
     syncFullscreenControls();
-    restoreFullscreenPause();
+    if(!document.fullscreenElement&&app.classList.contains('in-flight'))
+        pauseFlight('A tela cheia foi encerrada. Seu voo continua pausado.');
+    else
+        restoreFullscreenPause();
 });
 syncFullscreenControls();
 
@@ -604,7 +609,6 @@ window.addEventListener('keyup', event => {
 function autoPause() { audioInterrupted=true; pauseFlight('Você saiu do jogo. O voo está seguro e pausado; continue quando estiver pronto.'); forestAudio.update('paused',false,game.elapsed,game.stage); }
 window.addEventListener('pagehide',autoPause);
 window.addEventListener('pageshow',event=>{if(event.persisted){autoPause();syncMobileViewport();resize();}});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&app.classList.contains('in-flight'))pauseFlight('A tela cheia foi encerrada. Seu voo continua pausado.');});
 window.addEventListener('blur', autoPause);
 window.addEventListener('focus', () => unlockAudio());
 document.addEventListener('visibilitychange', () => {
@@ -618,9 +622,12 @@ function updateSoundButton() {
     button.setAttribute('aria-label', soundOn ? 'Silenciar sons' : 'Ativar sons');
     $('.sound-slash').hidden = soundOn;
 }
-$('.sound-toggle').addEventListener('click', () => { soundOn = !soundOn; DB.writeObject('chaua-sound',soundOn); updateSoundButton();
-
-sound('fruit'); });
+$('.sound-toggle').addEventListener('click', () => {
+    soundOn = !soundOn;
+    DB.writeObject('chaua-sound', soundOn);
+    updateSoundButton();
+    if (soundOn) sound('fruit');
+});
 updateSoundButton();
 
 const unlockAudio = () => {
@@ -823,6 +830,7 @@ function frame(time) {
     lastTime = time;
     game.reducedMotion=!benchmarkFlight&&reducedMotion.matches;
     if (needsResize) resize();
+    else if (needsHomePreview) { needsHomePreview = false; updateHomePreview(); }
     const clockAt=probe?probe.begin('engine.advance'):0;
     if(!graphicsBlocked&&!pixiScene?.isContextLost){
         if(benchmarkFlight&&game.state==='quiz'){
@@ -865,11 +873,6 @@ function frame(time) {
             drawScene(()=>renderer.home(reducedMotion.matches ? 0 : time / 1000, reducedMotion.matches));
             if(probe)probe.end('render.home',homeAt);
         }else{
-            if(!benchmarkFlight){
-                const view = renderer.getViewport();
-                /** @type {any} */ (game).viewWidth = Math.max(960, Math.ceil(view.worldLeft + view.worldWidth));
-                /** @type {any} */ (game).viewLeft = Math.floor(view.worldLeft);
-            }
             const visualAt=probe?probe.begin('engine.visual'):0;
             const frameView=game.visual(clock.accumulator / (1 / 120));
             if(probe)probe.end('engine.visual',visualAt,{particles:frameView.particles.length});
@@ -1083,7 +1086,8 @@ function finishMatchPerformance(reason){
     if(!report)return;
     const showDownloads=diagnosticsEnabled();
     for(const button of matchDownloadButtons)button.hidden=!showDownloads;
-    $('#download-match-history').disabled=false;
+    const historyBtn=$('#download-match-history');
+    if(historyBtn)historyBtn.disabled=false;
 }
 if(!diagnosticLink)for(const button of matchDownloadButtons){
     button.addEventListener('click',()=>{
