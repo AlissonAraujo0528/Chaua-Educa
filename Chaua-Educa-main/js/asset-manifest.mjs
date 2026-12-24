@@ -57,8 +57,8 @@ const PARALLAX_LAYERS=Object.freeze([['far',1024,576],['mid',1024,384],['floor',
 export const PARALLAX_SEASONS=Object.freeze(['spring','summer','autumn','winter']);
 
 const TREE_HASHES=Object.freeze({
- 'trees-lower':'98ce862784b0ab8bff6e2fd3ab80fcc5a1df690afefd678a686f86804358e820',
- 'trees-upper':'5e6865a7e516bc9857c9b36d670bc8ea44f92e93b7ae55d1da95563bdf3e88e1',
+ 'trees-lower':'74300676631d9e2111ad70b8777d779e79eadc44993182eb96ad7e6bc04aedd9',
+ 'trees-upper':'2215e1eec1bd3e1bd09a1554dd1da92c28cbf12e3e37767456582d461e39dc3d',
  'trees-lower-snow-04':'8c44a111edfb5adb8d7b3582701b6dc98330b13d5cd0cc03a086dcfb61c359b5',
  'trees-upper-snow-04':'d2f4143140cd5cd2fd75a9d941d0e62cb39cbb895589cb5bf2936a63d856d61f',
  'trees-lower-overlay-04':'a297beeb0ab9c295f1b464fe8753b9df731a656cbf071ef75071c3c7328b76d1',
@@ -81,7 +81,7 @@ export const BASE_ASSETS=Object.freeze({
  'refuge-foliage':{...asset('../assets/v10/refugio-folhagem.webp',512,256),sha256:'e2ee299ea4bb86952ed65975e0d24f96a2c3d2245628d535014a919de0b659f0'},
  feather:{...asset('../assets/v4/feather.webp',384,384),sha256:'4aba2165a8fb77b8e0a5b820b482264925386ab92e6c6d18059f6707da69cadd'},
  shield:{...asset('../assets/v4/shield.webp',384,384),sha256:'d40da94814d9c26aba6c147b39853dabe8ac31d983a782e46e1d199c174e5590'},
- 'tree-variants':{...grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),sha256:'5a6cfa694a65da6e5e262f86d840468b928de9219737415be7874059be3ad4b6'},
+ 'tree-variants':{...grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),sha256:'2b207f0bf043c2c2062baf6188b3817e09daefdb8475f8d970dbdcca99951b72'},
  'season-particles':{...grid('../assets/v10/season-particles.webp',2,2,128),sha256:'c0cffabe6671020f16977826601a8ef8dd25503e2b757891ecc9aeec09eff254'},
  'clay-breath':{...grid('../assets/v10/clay-breath.webp',4,1,128),sha256:'fc47fa21750ee9b10b63b5408b51081069bbf20e22045cbdb118c65a58e8504c'},
  'clearing-soil':{...grid('../assets/v10/clearing-soil.webp',2,2,256,[128,224]),sha256:'970f28aff24110b88b3a3b21da047259a266a145e5daad7d4d86a8790c3c912b'},
