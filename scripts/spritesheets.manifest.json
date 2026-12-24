@@ -3,22 +3,22 @@
   "spritesheets": [
     {
       "path": "Chaua-Educa-main/public/hawk/animations/strike.webp",
-      "bytes": 72226,
-      "sha256": "da6f4105fc561af38792a86fe11ddaa7f050ecb827b94cfef6c05ada06f87238",
+      "bytes": 54578,
+      "sha256": "dac954e70952c91f86b348b6fe33f291f72c688f8fce91064370706afd4b6e4d",
       "width": 640,
       "height": 640
     },
     {
       "path": "Chaua-Educa-main/public/hawk/animations/stunned.webp",
-      "bytes": 132268,
-      "sha256": "3ae1b5a8fe18e8f88663c61015f2cea5c1e21a617f7b983c0366bef63bacf201",
+      "bytes": 83826,
+      "sha256": "fd00205d47a16b0491f99d04d7239eabe47f65666d7dc51ac53e95563de5bf86",
       "width": 960,
       "height": 640
     },
     {
       "path": "Chaua-Educa-main/public/hawk/fly/flight.webp",
-      "bytes": 114656,
-      "sha256": "3bddfd278dbe6377e57fc18d36f593b0178737f08ed6b37f447e4df444c32d9b",
+      "bytes": 72508,
+      "sha256": "e2c78a5416072ef2938e671493fcfa448a5a03a4c871cf13f9ba3b453b2c36a5",
       "width": 1280,
       "height": 640
     },
@@ -26,55 +26,55 @@
       "path": "Chaua-Educa-main/public/parrot/animations/bite.webp",
       "width": 512,
       "height": 256,
-      "bytes": 11832,
-      "sha256": "acf8ce08840e37fac7c0f92e934360442296ca160aab874cd6e1eefbcb965bf8"
+      "bytes": 11892,
+      "sha256": "0ad83d7ea10b16db1dbaeb216c86263e27b3957a184ff24ee0827ccfd51e05c4"
     },
     {
       "path": "Chaua-Educa-main/public/parrot/animations/impact.webp",
-      "bytes": 56852,
-      "sha256": "11fd0c99325e943f388289da94819e9703b3ddbc5af99deccc88a93c59da4ec3",
+      "bytes": 53032,
+      "sha256": "45760288501817b9aa90c5304b4008b7371027868165c2fc87ec1312fdc38a24",
       "width": 768,
       "height": 512
     },
     {
       "path": "Chaua-Educa-main/public/parrot/fly/flight.webp",
-      "bytes": 57604,
-      "sha256": "a0aae8104778dd8891863b808adbff35ed5a9fb7e4091dd17345e2710b85b064",
+      "bytes": 57850,
+      "sha256": "c6fda115d7654bb4aefb6a7b6187b803ab06ba41e28de765fa3ce97c4209acb3",
       "width": 1024,
       "height": 512
     },
     {
       "path": "Chaua-Educa-main/public/snake/attack/attack.webp",
-      "bytes": 164888,
-      "sha256": "9981f76b27ab67845b2683a06b402e85c4386593fbad6b0bd45662c6e12d1b4e",
+      "bytes": 88270,
+      "sha256": "1ee0f7c280fae6dc8f26e4c9a2e18c95ef0dccd9637396683b4cc037f4b307e7",
       "width": 1536,
       "height": 768
     },
     {
       "path": "Chaua-Educa-main/public/snake/attack/high.webp",
-      "bytes": 206418,
-      "sha256": "85604af43f46e6df1e2a1055e5dfa16b9c1be65ece4a78554bcf8572d64e5194",
+      "bytes": 91754,
+      "sha256": "eedd02a382add6081e6aa5dd8c56bbf9689363c05d90e5b6e248a409eb445cb9",
       "width": 1536,
       "height": 768
     },
     {
       "path": "Chaua-Educa-main/public/snake/attack/sweep.webp",
-      "bytes": 174268,
-      "sha256": "55dc424e1cc89756076d32d14106e72b978c25f9f899c07c260bd2a462b517dc",
+      "bytes": 80074,
+      "sha256": "20c3673cacf2f8b80a34393b077cd9782d2358dc27243c5b751862278216ea92",
       "width": 1536,
       "height": 768
     },
     {
       "path": "Chaua-Educa-main/public/snake/base/idle.webp",
-      "bytes": 154728,
-      "sha256": "91c1a3e253f3935fe86923c642eb918509033949f67a1cdcb1c011951b127311",
+      "bytes": 89458,
+      "sha256": "44a74d5e8ce1f6b7bc60b0d52893673814496e46568e91d29cb047d41f23d64d",
       "width": 1536,
       "height": 768
     },
     {
       "path": "Chaua-Educa-main/public/snake/reactions/stunned.webp",
-      "bytes": 184108,
-      "sha256": "d0f12f60db0bd509a74b41008a88c205d72169ac6b219524bd220763dad5a493",
+      "bytes": 102852,
+      "sha256": "024e0ce91ad63a382f981cfc7c4762fda1c022763ee59eca864033646f71b4cb",
       "width": 1536,
       "height": 768
     }

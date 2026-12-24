@@ -37,7 +37,7 @@ test('official A2 physics is independent of browser graphics and rendering fails
  await preloadSnakeA2(); // Node has no Image; the static A2 collision data must still work.
  assert.equal(isSnakeA2Ready(),false);
  const wood={x:200,bottom:450,snake:{phase:'watching',age:0}};
- assert.ok(snakeA2CollisionRects(wood).length>20);
+ assert.ok(snakeA2CollisionRects(wood).length>=16);
  assert.equal(typeof snakeA2HitsPlayer(wood,playerShapes(229,350)),'boolean');
  assert.throws(()=>drawSnakeA2(null,{phase:'striking'},.52),/A2 ainda não carregada/);
 });

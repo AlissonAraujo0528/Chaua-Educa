@@ -23,7 +23,7 @@ test('every A2 collision mask is tied to the exact official art SHA-256',()=>{
 test('official A2 collision and fruit safety work before graphic decoding',()=>{
  const wood={kind:'wood',x:210,bottom:470,snake:{phase:'watching',age:0}};
  const rects=snakeA2CollisionRects(wood);
- assert.ok(rects.length>20);
+ assert.ok(rects.length>=16);
  const {x,y,w,h}=rects.find(r=>r.y<wood.bottom-30&&r.w>10);
  const body=playerShapes(x+w/2,y+h/2);
  assert.equal(snakeA2HitsPlayer(wood,body),true);

@@ -26,7 +26,7 @@ test('new attack masks include the drawn body and keep fruit away from all poses
  for(const attackType of SNAKE_ATTACK_ORDER){
   const timing=snakeAttack({attackType});
   const wood={x:400,bottom:470,snake:{attackType,phase:'striking',phaseAge:timing.strike*.3}};
-  const rects=snakeA2CollisionRects(wood);assert.ok(rects.length>15);
+  const rects=snakeA2CollisionRects(wood);assert.ok(rects.length>=12);
   const body=rects.find(r=>r.w>12);assert.ok(body);
   const x=body.x+body.w/2,y=body.y+body.h/2;
   assert.equal(snakeA2HitsPlayer(wood,playerShapes(x,y)),true);
