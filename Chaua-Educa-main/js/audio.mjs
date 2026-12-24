@@ -6,6 +6,7 @@ const AUDIO_NOTES = Object.freeze({
     shield: [330, 494, 660], 'shield-break': [220, 147], feather: [523, 659, 784, 1046],
     'feather-end': [660, 440], pepper: [440, 554, 659, 880, 1108], 'pepper-end': [880, 659, 440],
     'flock-greeting': [], 'tutorial-step': [523, 659], 'tutorial-complete': [659, 784, 1046], correct: [660, 880, 990],
+    'seed-dispersed': [523, 659, 784],
     incorrect: [260, 196], lose: [392, 330, 220], win: [523, 659, 784, 1046, 1318]
 });
 
@@ -16,7 +17,7 @@ const THUNDER_CLIPS = Object.freeze([
 ]);
 
 const THUNDER_MIX_BOOST = 1.58;
-const SHORT_VOLUME_TYPES = new Set(['countdown','feather-end','pepper-end','shield-kept']);
+const SHORT_VOLUME_TYPES = new Set(['countdown','feather-end','pepper-end','shield-kept','seed-dispersed']);
 const WARNING_VOLUME_TYPES = new Set(['snake-warning','hawk-warning']);
 
 // Local wind ambience plus two CC0 real thunder recordings. No synthesized thunder crackle.

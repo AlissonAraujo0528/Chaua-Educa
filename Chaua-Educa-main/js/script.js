@@ -217,6 +217,7 @@ export const game = new Game({ onEvent(event) {
         if (['correct','incorrect'].includes(event.type)) DB.recordDiscovery(player,event.questionId,event.type==='correct');
     }
     if(event.type==='refuge')toast('O bando espera no centro: alinhe o voo para pousar.');
+    if(event.type==='seed-dispersed'&&event.total===1)toast('Semente levada à clareira! Nem toda semente germina, mas dispersar ajuda a conectar a mata.');
     if (event.type === 'points') {
         hudText('#score-bonus', `+${event.value}`); pointsUntil = game.elapsed + 1;
         if(!reducedMotion.matches) {

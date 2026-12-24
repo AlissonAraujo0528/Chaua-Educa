@@ -36,6 +36,7 @@
     "test:snake-raster-parity": "node tests/browser-snake-raster-parity.cjs",
     "benchmark:snake-a2": "node scripts/benchmark-snake-a2.cjs",
     "test:surface-foods": "node tests/browser-surface-foods.cjs",
+    "test:clearings": "node tests/browser-clearings.cjs",
     "art:build": "python scripts/build_runtime_art.py",
     "audit:release": "node scripts/validate-release.mjs --json test-results/release-audit.json"
   },

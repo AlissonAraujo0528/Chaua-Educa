@@ -84,6 +84,8 @@ export const BASE_ASSETS=Object.freeze({
  'tree-variants':{...grid('../assets/v9/tree-variants.webp',2,2,256,[128,8]),sha256:'5a6cfa694a65da6e5e262f86d840468b928de9219737415be7874059be3ad4b6'},
  'season-particles':{...grid('../assets/v10/season-particles.webp',2,2,128),sha256:'c0cffabe6671020f16977826601a8ef8dd25503e2b757891ecc9aeec09eff254'},
  'clay-breath':{...grid('../assets/v10/clay-breath.webp',4,1,128),sha256:'fc47fa21750ee9b10b63b5408b51081069bbf20e22045cbdb118c65a58e8504c'},
+ 'clearing-soil':{...grid('../assets/v10/clearing-soil.webp',2,2,256,[128,224]),sha256:'970f28aff24110b88b3a3b21da047259a266a145e5daad7d4d86a8790c3c912b'},
+ 'sapling-growth':{...grid('../assets/v10/sapling-growth.webp',4,1,128,[64,118]),sha256:'2fb10f46ef8093ee4d015728ebbc3875ab1a785383038d9b4bcc38a6031bc2d6'},
  ...Object.fromEntries(Object.entries(RUNTIME_ART).flatMap(([family,def])=>def.pages.map((page,index)=>{
   const frames=family==='foods' ? /** @type {any} */ (def.frames).flat().map(rect=>({rect,anchor:[rect[2]/2,rect[3]/2]}))
    : Object.values(def.frames).filter(frame=>frame.page===index).map(({rect,offset})=>({rect,offset}));
