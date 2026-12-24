@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const playwright=require('playwright');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.LEARNING_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/learning-107';await fs.mkdir(out,{recursive:true});
  const prepare=async page=>{
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
@@ -55,10 +55,10 @@ const name=process.env.LEARNING_BROWSER||'chromium';
    assert.deepEqual(await page.evaluate(async()=>{const {game:g}=await import('/js/script.js');return {open:g.observationOpen,details:g.observedDetails,chapters:g.chapterDiscoveries};}),{open:false,details:[],chapters:[]});
    assert.deepEqual(errors,[]);await page.close();console.log('PASS LEARNING 1.0.7',name,viewport);
   }
-  const failed=await browser.newPage();await failed.route('**/assets/journal/chaua-portrait.webp*',r=>r.abort());await prepare(failed);await failed.locator('#open-observation').click();
+  const failedContext=await browser.newContext({serviceWorkers:'block'}),failed=await failedContext.newPage();await failed.route('**/assets/journal/chaua-portrait.webp*',r=>r.abort());await prepare(failed);await failed.locator('#open-observation').click();
   await failed.waitForFunction(()=>document.querySelector('#observation-photo-status').textContent.includes('não carregou'));
   await failed.locator('.observation-choices [data-observation-detail=cabeca]').click();assert.match(await failed.locator('#observation-detail-text').textContent(),/testa/);
-  await failed.locator('#observation-return').click();await failed.locator('#quiz-dialog').waitFor({state:'visible'});await failed.close();
+  await failed.locator('#observation-return').click();await failed.locator('#quiz-dialog').waitFor({state:'visible'});await failedContext.close();
   console.log('PASS observation photo failure remains usable',name);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

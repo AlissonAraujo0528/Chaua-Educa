@@ -1,13 +1,13 @@
 // V2 compatibility gate: real WebP assets, gameplay, controls and responsive canvas.
-const {firefox,webkit}=require('playwright');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const BASE=process.env.GAME_URL||'http://127.0.0.1:5501/';
 const OUTPUT='test-results/v2-cross-browser';
 fs.mkdirSync(OUTPUT,{recursive:true});
 (async()=>{
- for(const [name,engine] of [['firefox',firefox],['webkit',webkit]]){
-  const browser=await engine.launch({headless:true});
+ for(const name of ['firefox','webkit']){
+  const browser=await launchBrowser(name,{headless:true});
   try{
    for(const viewport of [{width:1200,height:720},{width:390,height:844}]){
     for(const [mode,query,expected] of [

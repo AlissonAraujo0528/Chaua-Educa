@@ -1,12 +1,12 @@
 // Real touch-device layouts: page cannot scroll, controls stay reachable, keyboard
 // uses the visual viewport, and landscape shows the complete flight corridor.
-const playwright=require('playwright');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const engine=process.env.MOBILE_BROWSER||'chromium';
 const out='test-results/mobile-home';fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await playwright[engine].launch({executablePath:engine==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:engine==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(engine);
  try{
   for(const [width,height] of [[320,480],[320,568],[360,640],[390,844],[430,932],[768,1024],[980,1500],[568,320],[667,375],[844,390],[932,430]]){
    const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,
@@ -33,7 +33,8 @@ const out='test-results/mobile-home';fs.mkdirSync(out,{recursive:true});
      assert.match(boot.background,/forest\.webp/);
      assert.equal(boot.canvas,'hidden');
      assert.equal(boot.status,true);
-     await page.screenshot({path:path.join(out,`${engine}-loading.png`)});
+     // WebKit blocks page.screenshot() on fonts.ready while an initial subresource route is held.
+     if(engine!=='webkit')await page.screenshot({path:path.join(out,`${engine}-loading.png`)});
     }finally{continueLoading();}
    }else await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.locator('#start-training:not([disabled])').waitFor();

@@ -6,13 +6,15 @@ const name=process.env.RELIABILITY_BROWSER||'chromium',root=process.env.GAME_URL
  const out='test-results/reliability-109';await fs.mkdir(out,{recursive:true});
  try{
   for(const file of ['assets/v3/forest.webp','public/hawk/fly/flight.webp','public/snake/attack/high.webp']){
-   const context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let blocked=true,requests=0;
+   const context=await browser.newContext({viewport:{width:1280,height:720},serviceWorkers:'block'}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let blocked=true,requests=0;
    await page.route('**/'+file+'*',r=>{requests++;return blocked?r.abort('failed'):r.continue();});
    await page.goto(root,{waitUntil:'networkidle'});await page.locator('#retry-assets:not([hidden])').waitFor();
    assert.equal(await page.locator('#btnStart').isDisabled(),true);assert.equal(await page.locator('#start-training').isDisabled(),true);
    await page.evaluate(async()=>{const {default:DB}=await import('/js/database.js');DB.upsertPlayerScore('Ana',88);DB.unlock('Manga');});
    await page.screenshot({path:`${out}/${name}-${file.includes('snake')?'snake':file.includes('hawk')?'hawk':'forest'}-failure.png`});
-   blocked=false;await page.locator('#retry-assets').click();await page.locator('#start-training:not([disabled])').waitFor({timeout:25000});
+   blocked=false;await page.locator('#retry-assets').click();
+   try{await page.locator('#start-training:not([disabled])').waitFor({timeout:25000});}
+   catch(e){console.error('RELIABILITY RETRY CONTEXT',name,file,await page.evaluate(()=>({status:document.querySelector('#asset-status')?.textContent,retryHidden:document.querySelector('#retry-assets')?.hidden,retryDisabled:document.querySelector('#retry-assets')?.disabled})),{errors,requests});throw e;}
    assert.ok(requests>=2);assert.equal(await page.locator('#retry-assets').isHidden(),true);
    assert.deepEqual(await page.evaluate(async()=>{const {default:DB}=await import('/js/database.js');return {score:DB.get()[0].score_val,fruit:DB.unlocked().includes('Manga')};}),{score:88,fruit:true});
    await page.locator('#inputPlayer').fill('Ana');await page.locator('#btnStart').click();await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='playing');

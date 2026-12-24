@@ -172,7 +172,7 @@ const flightCues = new FlightCues();
 const controlsSide=DB.readObject('chaua-controls-side','right');
 app.dataset.controlsSide=controlsSide==='left'?'left':'right';
 let warningSounds=DB.readObject('chaua-warning-sounds',true)!==false;
-let assetsReady = false, lastOrientation = null, openingFlight = false, launchLandscapeGraceUntil = 0;
+let assetsReady = false, lastOrientation = null, openingFlight = false, allowOpeningLandscape = false;
 let flightMissionIds = [];
 let flightLearning=createFlightLearning(),learningReturnFocus=null;
 {const saved=DB.readObject('chaua-sound',true);soundOn=typeof saved==='boolean'?saved:true;}
@@ -212,7 +212,7 @@ export const game = new Game({ onEvent(event) {
         if(event.type==='stage'&&game.mode==='tranquilo')DB.saveChapterCheckpoint(player,chapterCheckpoint(game));
         if(event.type==='win'&&game.mode==='tranquilo')DB.saveChapterCheckpoint(player,null);
         DB.discoverEntries(discoveriesFor(event));
-        if(['fruit','correct','incorrect','stage','route-complete','win'].includes(event.type)) DB.advanceMissions(player,event);
+        if(['fruit','correct','incorrect','stage','route-complete','seed-dispersed','win'].includes(event.type)) DB.advanceMissions(player,event);
         if (event.type === 'fruit') DB.unlock(event.fruit);
         if (['correct','incorrect'].includes(event.type)) DB.recordDiscovery(player,event.questionId,event.type==='correct');
     }
@@ -264,7 +264,8 @@ function resize() {
     renderer.resize();
     updateHomePreview();
     const orientation=innerWidth>innerHeight?'landscape':'portrait';
-    const openingLandscape=game.state==='countdown'&&orientation==='landscape'&&performance.now()<launchLandscapeGraceUntil;
+    const openingLandscape=allowOpeningLandscape&&game.state==='countdown'&&orientation==='landscape';
+    if(openingLandscape||(!openingFlight&&['playing','ended','trained'].includes(game.state)))allowOpeningLandscape=false;
     if(!openingFlight && !openingLandscape && lastOrientation && lastOrientation!==orientation && ['playing','countdown','arrival'].includes(game.state)) {
         pauseFlight('A tela mudou de orientação. Confira os controles e continue quando estiver pronto.');
     }
@@ -384,13 +385,14 @@ async function launchFlight(training = false, checkpoint = null, benchmark = nul
     const mobile = isMobileFlightDevice(navigator, screen, matchMedia('(pointer: coarse)').matches);
     const wasFullscreen = document.fullscreenElement;
     const wasLandscape = innerWidth > innerHeight;
-    if(mobile && !wasLandscape)launchLandscapeGraceUntil=performance.now()+800;
+    if(mobile && !wasLandscape)allowOpeningLandscape=true;
     try {
         if(mobile){
             await requestFlightLandscape(app, document, screen);
             if(document.fullscreenElement!==wasFullscreen||(innerWidth>innerHeight)!==wasLandscape){
                 await settleOpeningViewport();
             }
+            if(!wasLandscape)allowOpeningLandscape=true;
             resize();
         }
     } finally {
@@ -482,7 +484,7 @@ for(const button of fullscreenButtons)button.addEventListener('click',async()=>{
         else if(mobileDevice&&game.state==='paused'){
             if(!await requestFlightLandscape(app,document,screen))throw new Error('Fullscreen indisponível');
             await settleOpeningViewport();
-            launchLandscapeGraceUntil=performance.now()+800;
+            allowOpeningLandscape=true;
             resize();
             if(innerHeight>innerWidth)$('#pause-message').textContent='Para jogar de lado, ative a rotação automática e vire o celular.';
         }else await app.requestFullscreen();
@@ -717,7 +719,8 @@ function result() {
     renderFlightLearning();
     $('#journey-result').textContent=game.won?'Jornada concluída · Medalha do Reencontro':`${Math.floor(journeyProgress(game)*100)}% do caminho · ${STAGES[game.stage]}`;
     $('#new-record').hidden = !record || game.score === 0;
-    $('#score-breakdown').textContent=`Passagens ${game.scoreBreakdown.passage} · Alimentos ${game.scoreBreakdown.fruit} · Respostas ${game.scoreBreakdown.quiz} · Trilhas ${game.scoreBreakdown.route}. Valores já incluem os bônus da pena e da pimenta.`;
+    const seedSummary = game.dispersedSeeds > 0 ? ` · Sementes dispersadas ${game.dispersedSeeds}` : '';
+    $('#score-breakdown').textContent=`Passagens ${game.scoreBreakdown.passage} · Alimentos ${game.scoreBreakdown.fruit} · Respostas ${game.scoreBreakdown.quiz} · Trilhas ${game.scoreBreakdown.route}${seedSummary}. Valores já incluem os bônus da pena e da pimenta.`;
     $('#result-fruits').textContent = game.fruits; $('#result-correct').textContent = game.correct;
     const checkpoint=selectedMode==='tranquilo'&&!game.won?DB.chapterCheckpoint(player):null;
     $('#continue-chapter-result').hidden=!checkpoint;

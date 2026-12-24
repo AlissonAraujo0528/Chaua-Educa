@@ -1,10 +1,11 @@
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),pw=require('playwright');
-const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {launchBrowser,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 (async()=>{
- const name=process.env.TREE_BROWSER||'chromium',browser=await pw[name].launch({executablePath:name==='chromium'?resolveChromiumPath():undefined,headless:true,args:name==='chromium'?['--no-sandbox']:[]});
+ const name=process.env.TREE_BROWSER||'chromium',browser=await launchBrowser(name,{headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
+  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[],failed=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('requestfailed',r=>failed.push(`${r.url()} (${r.failure()?.errorText||'failed'})`));
   await installWebglHarness(page);
   await page.route(/\/js\/script\.js(?:\?.*)?$/,r=>r.fulfill({contentType:'text/javascript',body:''}));
   // Static art probes jump between snow levels without a flight clock.
@@ -13,10 +14,12 @@ const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cj
    artUrl.searchParams.set('perf-ab','pixi-webgl-winter');
    artUrl.searchParams.set('perf-winter','eager');
    await page.goto(artUrl.toString(),{waitUntil:'networkidle'});
-  const result=await page.evaluate(async()=>{
-   const {loadAssets}=await import('/js/assets.mjs');await loadAssets();
-   const {TREE_WIDTH}=await import('/js/forest-geometry.mjs');
-   const {Texture}=await import('/js/vendor/pixi/pixi-8.6.6.mjs');
+  let result;
+  try{
+   result=await page.evaluate(async()=>{
+    const {loadAssets}=await import('/js/assets.mjs');await loadAssets();
+    const {TREE_WIDTH}=await import('/js/forest-geometry.mjs');
+    const {Texture}=await import('/js/vendor/pixi/pixi-8.6.6.mjs');
    const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=900;
    canvas.style.cssText='display:block;width:1280px;height:900px';
    document.body.replaceChildren(canvas);document.body.style.margin=0;
@@ -83,6 +86,7 @@ const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cj
    if(!first.every((v,i)=>v===second[i]))throw Error('Paused trees change between renders');
    return {probes,lateEdits};
   });
+  }catch(e){console.error('MODULAR TREES EVAL CONTEXT',{name,errors,failed});throw e;}
   await fs.mkdir('test-results/modular-trees',{recursive:true});
   for(const [label,snow,age] of [['bare',0,null],['winter',1,null],['breaking',.5,.12]]){
    const preview=await page.evaluate(({snow,age})=>{

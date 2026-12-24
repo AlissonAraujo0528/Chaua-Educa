@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const playwright=require('playwright');
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs');
 const name=process.env.GAMEPLAY_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/gameplay-106';await fs.mkdir(out,{recursive:true});
  try{
   for(const viewport of [{width:1366,height:768},{width:1280,height:600},{width:390,height:844},{width:844,height:390}]){

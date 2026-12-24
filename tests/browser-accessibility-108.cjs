@@ -1,9 +1,9 @@
 // Real browser interaction: native keyboard ownership, touch capture, lifecycle,
 // persistent controls and safe-area layout. Audio device faults also have unit tests.
 const assert=require('node:assert/strict'),fs=require('node:fs/promises');
-const playwright=require('playwright'),name=process.env.ACCESS_BROWSER||'chromium';
+const {launchBrowser}=require('./helpers/pixi-webgl.cjs'),name=process.env.ACCESS_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[name].launch({executablePath:name==='chromium'?process.env.CHROMIUM_PATH||undefined:undefined,args:name==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(name);
  const out='test-results/accessibility-108';await fs.mkdir(out,{recursive:true});
  try{
  for(const [width,height] of [[1366,768],[320,568],[568,320],[390,844],[844,390]]){

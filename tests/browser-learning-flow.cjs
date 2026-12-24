@@ -9,7 +9,7 @@ const name=process.env.LEARNING_BROWSER||'chromium';
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
    await page.locator('#start-training:not([disabled])').waitFor();await page.locator('#inputPlayer').fill('Asas curiosas');
    await page.locator('input[name=mode][value=aventura]').check();
-   await page.locator('#open-missions').click();assert.equal(await page.locator('#mission-items article').count(),8);
+   await page.locator('#open-missions').click();assert.equal(await page.locator('#mission-items article').count(),9);
    await page.locator('#missions-dialog .close-dialog').click();
    await page.locator('#btnStart').click();
    await page.evaluate(async()=>{

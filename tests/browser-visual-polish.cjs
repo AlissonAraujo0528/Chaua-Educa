@@ -1,10 +1,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const playwright=require('playwright');
-const {resolveChromiumPath,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
+const {launchBrowser,installWebglHarness}=require('./helpers/pixi-webgl.cjs');
 const browserName=process.env.POLISH_BROWSER||'chromium';
 (async()=>{
- const browser=await playwright[browserName].launch({executablePath:browserName==='chromium'?resolveChromiumPath():undefined,args:browserName==='chromium'?['--no-sandbox']:[]});
+ const browser=await launchBrowser(browserName);
  const out='test-results/visual-polish';await fs.mkdir(out,{recursive:true});
  const report=[];
  try{

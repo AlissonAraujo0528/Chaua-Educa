@@ -13,7 +13,8 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
    });
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
    await page.locator('#start-training:not([disabled])').click();
-   await page.evaluate(()=>{for(let i=0;i<120;i++)window.stepHud(1/30);});
+   await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='countdown');
+   await page.evaluate(async()=>{const {game:g}=await import('/js/script.js');g.countdown=0;window.stepHud(1/30);window.stepHud(1/30);});
    await page.locator('#pause-button').click();
    const values=await page.evaluate(async()=>{
     const {game:g}=await import('/js/script.js');

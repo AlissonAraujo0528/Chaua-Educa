@@ -48,6 +48,7 @@ test('new optional learning badges preserve the original six and ignore historic
  assert.equal(completedMissions(p).length,6);assert.equal(progressTitle(p),'Companheiro da floresta');
  for(const food of FOODS)p=advanceProgress(p,{type:'fruit',fruit:food.id});
  for(const q of QUESTIONS.slice(0,12))p=advanceProgress(p,{type:'incorrect',questionId:q.id});
+ for(let i=0;i<3;i++)p=advanceProgress(p,{type:'seed-dispersed'});
  assert.equal(completedMissions(p).length,MISSIONS.length);assert.equal(progressTitle(p),'Guardião de descobertas');
  const historical=normalizeProgress({...p,varieties:[...FOODS.slice(0,10).map(f=>f.id),'Milho','Coquinho']});
  assert.ok(!completedMissions(historical).some(m=>m.id==='field-notes'));

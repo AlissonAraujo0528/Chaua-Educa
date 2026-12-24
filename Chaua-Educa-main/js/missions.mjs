@@ -10,6 +10,7 @@ export const MISSIONS = Object.freeze([
  {id:'field-notes',title:'Caderno de sabores',description:'Registre os 12 alimentos diferentes apresentados no jogo.',target:12,metric:'currentFoods'},
  {id:'lifelong-learner',title:'Mais perguntas, mais descobertas',description:'Responda a 12 perguntas diferentes. A explicação também ensina quando você erra.',target:12,metric:'questions'},
  {id:'flock',title:'De volta ao bando',description:'Conclua a jornada até o refúgio uma vez.',target:1,metric:'arrivals'},
+ {id:'dispersal',title:'Semeador da mata',description:'Leve 3 sementes até clareiras degradadas ao longo dos seus voos.',target:3,metric:'seeds'},
 ]);
 const count=(value,max)=>Number.isFinite(value)?Math.max(0,Math.min(max,Math.floor(value))):0;
 // Historical collection credit is preserved, never offered as a new food.
@@ -18,7 +19,7 @@ const unique=(value,valid)=>[...new Set((Array.isArray(value)?value:[]).filter(i
 export function normalizeProgress(value) {
  const p=value && typeof value==='object'?value:{};
  return {version:1,fruits:count(p.fruits,12),varieties:unique(p.varieties,foodHistoryIds),
-  questions:unique(p.questions,QUESTIONS.map(q=>q.id)),stage:count(p.stage,3),routes:count(p.routes,3),arrivals:count(p.arrivals,1)};
+  questions:unique(p.questions,QUESTIONS.map(q=>q.id)),stage:count(p.stage,3),routes:count(p.routes,3),arrivals:count(p.arrivals,1),seeds:count(p.seeds,3)};
 }
 export function missionValue(mission,progress){
  const value=mission.metric==='currentFoods'?progress.varieties.filter(id=>FOODS.some(f=>f.id===id)):progress[mission.metric];
@@ -38,6 +39,7 @@ export function advanceProgress(previous,event) {
   p.questions=unique([...p.questions,event.questionId],QUESTIONS.map(q=>q.id));
  if(event.type==='stage')p.stage=Math.max(p.stage,count(event.stage,3));
  if(event.type==='route-complete')p.routes=Math.min(3,p.routes+1);
+ if(event.type==='seed-dispersed')p.seeds=Math.min(3,p.seeds+1);
  if(event.type==='win')p.arrivals=1;
  return p;
 }

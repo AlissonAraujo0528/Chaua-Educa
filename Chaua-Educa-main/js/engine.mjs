@@ -514,7 +514,7 @@ export class Game {
                     this.leafBurst(this.x, entity.hitSide === 'top' ? host.top : host.bottom, 10);
                 }
             }
-            if(!this.reducedMotion){this.shieldBreak();this.triggerShake(7,.18);this.hitstopRemaining=.04;}
+            if(!this.reducedMotion){this.shieldBreak();this.triggerShake(7,.18);}
             this.featherBurst(['#d6edb0','#7ead5a','#e9f4ca'],12);
             this.recover(host, boundary);
             this.onEvent({ type: 'shield-break', animal, boundary });

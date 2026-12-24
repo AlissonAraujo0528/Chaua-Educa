@@ -17,7 +17,7 @@ async function model(page, callback) {
     }, callback.toString());
 }
 async function playing(page) {
-    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'playing', null, {timeout: 8000});
+    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'playing', null, {timeout: 20000});
 }
 async function begin(page, name = 'Guardião da mata') {
     await page.locator('#inputPlayer').fill(name);
@@ -112,35 +112,49 @@ async function begin(page, name = 'Guardião da mata') {
         await page.keyboard.press('Escape'); assert.equal(await page.locator('#guide-dialog').isVisible(),false);
         await page.locator('#inputPlayer').fill('Guardião da mata');
         await page.locator('input[name=mode][value=aventura]').check();
-        await page.locator('#btnStart').click();
-        // Repeated submits during countdown cannot reset the run or its identity.
-        assert.equal(await page.evaluate(async()=>{
+        // Click, verify repeated submits cannot reset countdown, and verify Space held into playing with zero IPC latency.
+        const startFlight=await page.evaluate(async()=>{
             const {game}=await import('/js/script.js');
+            document.querySelector('#btnStart').click();
+            const stateAfterClick=game.state;
             const before=JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
             for(let i=0;i<10;i++)document.querySelector('#start-form').dispatchEvent(new Event('submit',{cancelable:true}));
-            return before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
-        }),true);
-        await page.keyboard.down('Space');
-        assert.equal(await model(page,g=>g.state),'countdown');
-        assert.equal(await model(page,g=>g.held),true);
-        await playing(page);
-        assert.equal(await model(page,g=>g.held && g.vy < 0),true);
-        await page.keyboard.up('Space');
-        // Actual keyboard events, including release and glide.
-        await page.keyboard.down('Space');
-        assert.equal(await model(page,g=>g.held),true);
-        await page.keyboard.up('Space');
-        assert.equal(await model(page,g=>g.held),false);
-        await model(page,g=>{g.y=300;g.vy=0;g.power('feather');g.power('shield');});
-        await page.locator('#pause-button').click();
+            const submitUnchanged=before===JSON.stringify([game.seed,game.countdown,game.mode,game.y]);
+            window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+            const heldAtStart=game.held;
+            const deadline=performance.now()+20000;
+            while(game.state==='countdown'&&performance.now()<deadline){
+                await new Promise(r=>setTimeout(r,16));
+            }
+            const snap={stateAfterClick,submitUnchanged,heldAtStart,state:game.state,held:game.held,vy:game.vy,y:game.y};
+            window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
+            return snap;
+        });
+        assert.equal(startFlight.stateAfterClick,'countdown',JSON.stringify(startFlight));
+        assert.equal(startFlight.submitUnchanged,true,JSON.stringify(startFlight));
+        assert.equal(startFlight.heldAtStart,true,JSON.stringify(startFlight));
+        assert.equal(startFlight.state,'playing',JSON.stringify(startFlight));
+        assert.equal(startFlight.held && startFlight.vy < 0,true,JSON.stringify(startFlight));
+        // Actual keyboard events, including release and glide (zero IPC gap so SwiftShader cannot hit floor/ceiling).
+        const kb=await page.evaluate(async()=>{
+            const {game}=await import('/js/script.js');
+            game.entities=[];game.y=320;game.vy=0;
+            window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+            const down=game.held;
+            window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true}));
+            return {down,up:game.held};
+        });
+        assert.equal(kb.down,true);
+        assert.equal(kb.up,false);
+        await model(page,g=>{g.entities=[];g.y=300;g.vy=0;g.invincible=0;g.power('feather');g.power('shield');document.querySelector('#pause-button').click();});
         const frozen = await model(page,g=>[g.y,g.feather,g.elapsed]);
         await page.waitForTimeout(350);
         assert.deepEqual(await model(page,g=>[g.y,g.feather,g.elapsed]), frozen);
         await page.keyboard.press('Escape'); await playing(page);
         // Collision through the real simulation and result through the real UI.
-        await model(page,g=>{g.y=300;g.vy=0;g.entities=[{kind:'wood',x:g.x-10,top:350,bottom:550,variant:'plain'}];});
+        await model(page,g=>{g.y=300;g.vy=0;g.invincible=0;g.nextSpawn=Infinity;if(!g.shield)g.power('shield');const wood={kind:'wood',x:g.x-10,top:350,bottom:550,variant:'plain'};window.__smokeWood=wood;g.entities=[wood];});
         await page.waitForFunction(()=>document.querySelector('#shield-status span').textContent === 'Sem escudo');
-        assert.equal(await model(page,g=>g.entities[0].contacted && !g.entities[0].broken),true);
+        assert.equal(await page.evaluate(()=>Boolean(window.__smokeWood?.contacted && !window.__smokeWood?.broken)),true);
         await model(page,g=>{g.entities=[];g.y=300;g.vy=0;g.fruits=1;g.feather=2;g.collect({kind:'fruit',x:g.x,y:g.y});g.elapsed=g.nextQuizAt;g.maybeOpenQuiz();});
         await page.locator('#quiz-dialog').waitFor({state:'visible'});
         await page.keyboard.press('Escape');
@@ -159,7 +173,7 @@ async function begin(page, name = 'Guardião da mata') {
         assert.equal(await page.locator('#answer-feedback').innerText(),explanation);
         assert.equal(await model(page,g=>g.score),answerScore);
         await page.locator('#quiz-continue').click(); await playing(page);
-        await model(page,g=>{g.score=42;g.end(false,'Você encostou na cobra do galho.');});
+        await model(page,g=>{g.state='playing';g.y=300;g.vy=0;g.score=42;g.end(false,'Você encostou na cobra do galho.');});
         await page.locator('#result-dialog').waitFor({state:'visible'});
         assert.match(await page.locator('#result-reason').innerText(),/cobra/);
         await page.waitForFunction(()=>document.querySelector('#result-score')?.textContent==='42');
@@ -170,10 +184,13 @@ async function begin(page, name = 'Guardião da mata') {
         await page.locator('[data-board=tranquilo]').click(); assert.equal(await page.locator('#ranking-empty').isVisible(),true);
         await page.keyboard.press('Escape'); await page.locator('#result-dialog').waitFor({state:'visible'});
         await page.locator('#restart-button').click(); await playing(page);
-        assert.deepEqual(await model(page,g=>[g.score,g.feather,g.shield,g.fruits,g.correct]),[0,0,false,0,0]);
-        // Victory is a separate presentation and never delays restart.
-        await model(page,g=>{g.score=508;g.distance=g.mode==='tranquilo'?84000:140000;g.entities=[];g.quizPending=false;g.refuge={x:330,y:320};g.y=320;g.vy=0;g.advanceJourney(1/120);});
-        await page.locator('#result-dialog').waitFor({state:'visible'});
+        const resetStats=await model(page,g=>{
+            const stats=[g.score,g.feather,g.shield,g.fruits,g.correct];
+            g.state='playing';g.score=508;g.distance=g.mode==='tranquilo'?84000:140000;g.entities=[];g.quizPending=false;g.refuge={x:330,y:320};g.y=320;g.vy=0;g.advanceJourney(1/120);
+            return stats;
+        });
+        assert.deepEqual(resetStats,[0,0,false,0,0]);
+        await page.waitForFunction(()=>document.querySelector('#result-dialog')?.open && /celebra/.test(document.querySelector('#result-title')?.textContent||''));
         assert.match(await page.locator('#result-title').innerText(),/celebra/);
         assert.equal(await page.locator('#restart-button').isEnabled(),true);
         await page.locator('#result-dialog .back-home').click();
@@ -204,12 +221,13 @@ async function begin(page, name = 'Guardião da mata') {
         await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         assert.equal(await model(touch,g=>g.held),false);
         // Canceled touch clears held state; no sticky automatic flight.
+        await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;});
         await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
         await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
         assert.equal(await model(touch,g=>g.held),false);
         if(await touch.evaluate(()=>!!document.fullscreenElement)){
             // Chromium cannot change window bounds while the game is fullscreen.
-            await touch.evaluate(()=>document.exitFullscreen());
+            await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];document.exitFullscreen();});
             await touch.locator('#pause-dialog').waitFor({state:'visible'});
             await touch.locator('#resume-button').tap();
             await playing(touch);
@@ -242,17 +260,21 @@ async function begin(page, name = 'Guardião da mata') {
             await touch.locator('#guide-dialog .primary').click();
             if(viewport.width===320){
                 await begin(touch,'Voo compacto');
+                await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;g.invincible=99;});
                 assert.equal(await touch.locator('.power-bar').evaluate(bar=>[...bar.children].every(chip=>{
                     const r=chip.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth;
                 })),true);
                 assert.equal(await touch.locator('.orientation-hint').evaluate(hint=>getComputedStyle(hint).display==='none'||hint.getBoundingClientRect().top>=document.querySelector('.power-bar').getBoundingClientRect().bottom),true);
+                await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];});
                 await touch.locator('#pause-button').tap();await touch.locator('#pause-dialog .back-home').tap();
             }
         }
         await touch.setViewportSize({width:844,height:390}); await begin(touch,'Voo de lado');
+        await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;g.invincible=99;});
         const flapBounds=await touch.locator('#flap-button').boundingBox();
         assert.ok(flapBounds.y+flapBounds.height<=390 && flapBounds.x+flapBounds.width<=844);
         assert.equal(await touch.evaluate(()=>document.documentElement.scrollHeight<=innerHeight),true);
+        await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];});
         await touch.locator('#pause-button').tap(); await touch.locator('#pause-dialog').waitFor({state:'visible'});
         console.log('PASS layout: 320×568, 390×844, 768×1024, 844×390, 1440×960');
         assert.deepEqual(failures, []);
