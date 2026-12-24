@@ -62,19 +62,26 @@ export function spawnFruitBurst(game, x, y, variety, multiplier = 1) {
             spin: (random() - 0.5) * 9
         });
     }
-    for (let j = 0; j < 3; j++) {
-        const angle = -Math.PI * 0.5 + (j - 1) * 0.7;
+    pushParticle(game, {
+        x, y, vx: 0, vy: 0,
+        life: .24, maxLife: .24,
+        color: multiplier >= 2 ? '#ffe990cc' : '#fffbe0aa',
+        spark: true, puff: true,
+        size: multiplier >= 2 ? 15 : 11
+    });
+    for (let j = 0; j < (multiplier >= 2 ? 5 : 3); j++) {
+        const angle = -Math.PI * 0.5 + (j - (multiplier >= 2 ? 2 : 1)) * 0.55;
         pushParticle(game, {
-            x: x + (j - 1) * 8, y: y - 5,
-            vx: Math.cos(angle) * 35,
-            vy: Math.sin(angle) * 45 - 20,
+            x: x + (j - 1) * 6, y: y - 5,
+            vx: Math.cos(angle) * (multiplier >= 2 ? 50 : 35),
+            vy: Math.sin(angle) * (multiplier >= 2 ? 60 : 45) - 20,
             life: .65, maxLife: .65,
             color: '#fff9cf',
             spark: true,
-            size: 3
+            size: multiplier >= 2 ? 3.5 : 3
         });
     }
-    if (probe) probe.end('vfx.fruitBurst', burstAt, {particlesCreated: 20});
+    if (probe) probe.end('vfx.fruitBurst', burstAt, {particlesCreated: 21});
 }
 
 /** Emits a symmetric radial spark burst. */

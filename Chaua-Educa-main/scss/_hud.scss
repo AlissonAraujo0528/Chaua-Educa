@@ -187,6 +187,32 @@
   color: #fffbe7;
 }
 
+.flight-help > span:first-child {
+  max-height: 28px;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flight-help {
+    transition: padding .28s ease, gap .28s ease, opacity .28s ease;
+  }
+  .flight-help > span:first-child {
+    transition: opacity .35s ease, max-height .35s ease;
+  }
+}
+
+.flight-help.hint-quiet {
+  gap: 0;
+  padding: 6px 11px;
+  background: rgba(15, 36, 23, 0.72);
+}
+
+.flight-help.hint-quiet > span:first-child {
+  opacity: 0;
+  max-height: 0;
+  pointer-events: none;
+}
+
 .flight-help i {
   margin: 0 7px;
   font-style: normal;
@@ -200,6 +226,7 @@ kbd {
   border-radius: 5px;
   min-width: 24px;
   padding: 2px 5px;
+  color: #fffdf0;
   font: 700 10px Nunito;
 }
 

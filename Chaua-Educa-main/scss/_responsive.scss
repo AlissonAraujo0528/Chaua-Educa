@@ -722,20 +722,20 @@ html.mobile-device body { position: fixed; inset: 0; }
 }
 .app.mobile-device:not(.in-flight) .eyebrow { font-size: 9px; letter-spacing: .7px; }
 .app.mobile-device:not(.in-flight) .intro { font-size: 14px; line-height: 1.35; margin: 6px 0; max-width: 550px; }
-.app.mobile-device:not(.in-flight) .start-card { width: 100%; max-width: none; margin-top: 10px; padding: 12px; }
-.app.mobile-device:not(.in-flight) .start-card > label { font-size: 13px; margin-bottom: 6px; }
+.app.mobile-device:not(.in-flight) .start-card { width: 100%; max-width: none; margin-top: 6px; padding: 10px 12px; }
+.app.mobile-device:not(.in-flight) .start-card > label { font-size: 13px; margin-bottom: 4px; }
 .app.mobile-device:not(.in-flight) .name-field { height: 44px; }
 .app.mobile-device:not(.in-flight) .name-field input { font-size: 16px; }
-.app.mobile-device:not(.in-flight) .mode-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-.app.mobile-device:not(.in-flight) .mode-picker legend { font-size: 10px; margin-bottom: 5px; }
-.app.mobile-device:not(.in-flight) .mode-picker label { width: calc(50% - 3px); min-width: 0; min-height: 58px; margin: 0; padding: 6px 10px; }
+.app.mobile-device:not(.in-flight) .mode-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.app.mobile-device:not(.in-flight) .mode-picker legend { font-size: 10px; margin-bottom: 4px; }
+.app.mobile-device:not(.in-flight) .mode-picker label { width: calc(50% - 3px); min-width: 0; min-height: 52px; margin: 0; padding: 5px 10px; }
 .app.mobile-device:not(.in-flight) .mode-picker b { font-size: 15px; }
 .app.mobile-device:not(.in-flight) .mode-picker small { font-size: 10px; line-height: 1.25; }
 .app.mobile-device:not(.in-flight) .home .start-button { min-height: 44px; padding: 7px 14px; font-size: 18px; }
-.app.mobile-device:not(.in-flight) #start-training { min-height: 44px; font-size: 13px; margin-top: 4px; padding: 6px 0; }
+.app.mobile-device:not(.in-flight) #start-training { min-height: 44px; font-size: 13px; margin-top: 2px; padding: 4px 0; }
 .app.mobile-device:not(.in-flight) .card-note { display: none; }
 .app.mobile-device:not(.in-flight) .home-links {
-  display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 8px 0 0; gap: 2px 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 6px 0 0; gap: 2px 4px;
   background: #fffbedf0; border-radius: 12px; color: var(--ink);
 }
 .app.mobile-device:not(.in-flight) .home-links > span { display: none; }
