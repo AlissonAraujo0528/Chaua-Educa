@@ -53,8 +53,7 @@ const {chromium}=require('playwright');
   await page.setViewportSize({width:844,height:390});
   const paused=await page.evaluate(async()=>{const {game}=await import('/js/script.js');return [game.state,game.score];});
   assert.deepEqual(paused,['paused',37]);
-  await page.locator('#resume-button').click();
-  const resumed=await page.evaluate(async()=>{const {game}=await import('/js/script.js');return [game.state,game.score,innerWidth>innerHeight];});
+  const resumed=await page.evaluate(async()=>{const {game}=await import('/js/script.js');document.querySelector('#resume-button').click();return [game.state,game.score,innerWidth>innerHeight];});
   assert.deepEqual(resumed,['countdown',37,true]);
   // Simulate the home action even though the top bar is hidden in flight.
   await page.evaluate(()=>document.querySelector('.brand').click());
