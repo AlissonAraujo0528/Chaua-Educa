@@ -46,7 +46,7 @@ const {chromium}=require('playwright');
   assert.match(flight.toast,/rota[cç][aã]o autom[aá]tica/);
   assert.ok(flight.hint.includes('virar o celular'));
   // Re-enter fullscreen using the pause flow in the same flight.
-  await page.evaluate(async()=>{const {game}=await import('/js/script.js');game.score=37;window.landscapeAllowed=true;});
+  await page.evaluate(async()=>{const {game}=await import('/js/script.js');game.score=37;game.y=320;game.vy=0;game.entities=[];game.nextSpawn=Infinity;game.invincible=99;window.landscapeAllowed=true;});
   await page.locator('#hud .fullscreen-toggle').click();
   await page.locator('#pause-dialog .fullscreen-toggle').click();
   await page.waitForFunction(()=>window.orientationTrace.filter(s=>s==='lock:landscape').length===2);
