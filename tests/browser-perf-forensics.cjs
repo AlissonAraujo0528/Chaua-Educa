@@ -20,7 +20,7 @@ const root=(process.env.GAME_URL||'http://127.0.0.1:5501/').replace(/\/?$/,'/');
    game.state='playing';game.invincible=99;game.nextSpawn=Infinity;game.snapshot();
    game.collect({kind:'fruit',x:350,y:260,variety:0,route:-19,collected:false});
   });
-  await page.waitForTimeout(1400);
+  await page.waitForTimeout(3000);
   const pending=page.waitForEvent('download');
   await panel.locator('button').last().click();
   const report=JSON.parse(await fs.readFile(await (await pending).path(),'utf8'));

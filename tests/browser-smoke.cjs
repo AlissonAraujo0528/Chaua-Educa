@@ -184,10 +184,13 @@ async function begin(page, name = 'Guardião da mata') {
         await page.locator('[data-board=tranquilo]').click(); assert.equal(await page.locator('#ranking-empty').isVisible(),true);
         await page.keyboard.press('Escape'); await page.locator('#result-dialog').waitFor({state:'visible'});
         await page.locator('#restart-button').click(); await playing(page);
-        assert.deepEqual(await model(page,g=>[g.score,g.feather,g.shield,g.fruits,g.correct]),[0,0,false,0,0]);
-        // Victory is a separate presentation and never delays restart.
-        await model(page,g=>{g.score=508;g.distance=g.mode==='tranquilo'?84000:140000;g.entities=[];g.quizPending=false;g.refuge={x:330,y:320};g.y=320;g.vy=0;g.advanceJourney(1/120);});
-        await page.locator('#result-dialog').waitFor({state:'visible'});
+        const resetStats=await model(page,g=>{
+            const stats=[g.score,g.feather,g.shield,g.fruits,g.correct];
+            g.state='playing';g.score=508;g.distance=g.mode==='tranquilo'?84000:140000;g.entities=[];g.quizPending=false;g.refuge={x:330,y:320};g.y=320;g.vy=0;g.advanceJourney(1/120);
+            return stats;
+        });
+        assert.deepEqual(resetStats,[0,0,false,0,0]);
+        await page.waitForFunction(()=>document.querySelector('#result-dialog')?.open && /celebra/.test(document.querySelector('#result-title')?.textContent||''));
         assert.match(await page.locator('#result-title').innerText(),/celebra/);
         assert.equal(await page.locator('#restart-button').isEnabled(),true);
         await page.locator('#result-dialog .back-home').click();
