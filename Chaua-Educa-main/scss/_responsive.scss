@@ -732,7 +732,10 @@ html.mobile-device body { position: fixed; inset: 0; }
 .app.mobile-device:not(.in-flight) .mode-picker b { font-size: 15px; }
 .app.mobile-device:not(.in-flight) .mode-picker small { font-size: 10px; line-height: 1.25; }
 .app.mobile-device:not(.in-flight) .home .start-button { min-height: 44px; padding: 7px 14px; font-size: 18px; }
-.app.mobile-device:not(.in-flight) #start-training { min-height: 44px; font-size: 13px; margin-top: 2px; padding: 4px 0; }
+.home-quick-actions { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 6px; width: 100%; align-items: stretch; margin-top: 2px; }
+.home-quick-actions .text-button { width: 100%; margin-top: 0; padding: 4px 6px; line-height: 1.15; text-align: center; }
+.app.mobile-device:not(.in-flight) #start-training,
+.app.mobile-device:not(.in-flight) #start-daily { min-height: 44px; font-size: 11.5px; margin-top: 0; padding: 4px 6px; line-height: 1.15; }
 .app.mobile-device:not(.in-flight) .card-note { display: none; }
 .app.mobile-device:not(.in-flight) .home-links {
   display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 6px 0 0; gap: 2px 4px;
