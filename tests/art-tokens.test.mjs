@@ -11,9 +11,12 @@ function hexSaturation(hex) {
     return max === 0 ? 0 : (max - min) / max;
 }
 
-test('Style Bible ink is warm forest brown, never pure black', () => {
-    assert.match(ART_PALETTE.ink, /^#[0-9a-f]{6}$/);
-    assert.notEqual(ART_PALETTE.ink, '#000000');
+test('Style Bible enforces clay stop-motion identity without 2D ink outlines', () => {
+    assert.equal(ART_PALETTE.style, 'clay-stop-motion');
+    assert.equal(ART_PALETTE.hasInkOutline, false);
+    assert.equal(ART_SPRITESHEET_SPEC.style, 'clay-stop-motion');
+    assert.equal(ART_SPRITESHEET_SPEC.hasInkOutline, false);
+    assert.match(ART_PALETTE.shadow, /^#[0-9a-f]{6}$/);
 });
 
 test('background skies and haze stay lower-saturation than collectible glow', () => {

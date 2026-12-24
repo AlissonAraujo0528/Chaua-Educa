@@ -1,8 +1,10 @@
 // Single source of truth for Chauá Educa 3.0 Visual Style Bible tokens.
+// Identity: 3D clay / plasticine stop-motion (no 2D ink outlines).
 // Consumed by PixiJS backdrop/lighting and verified by tests/art-tokens.test.mjs.
 
 export const ART_PALETTE = Object.freeze({
-    ink: '#1e2d22',
+    style: 'clay-stop-motion',
+    hasInkOutline: false,
     shadow: '#224136',
     actorRim: '#fff6d6',
     collectibleGlow: '#f4d35e',
@@ -34,9 +36,10 @@ export const ART_DEPTH_RECESSION = Object.freeze({
 });
 
 export const ART_SPRITESHEET_SPEC = Object.freeze({
+    style: 'clay-stop-motion',
+    hasInkOutline: false,
     masterCell: 512,
     runtimeCell: 384,
-    masterOutlinePx: 3,
     masterMarginPx: 24,
     runtimeMarginPx: 18,
     format: 'webp',
