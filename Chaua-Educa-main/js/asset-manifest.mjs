@@ -22,11 +22,11 @@ const SNAKE_HASHES=Object.freeze({
 
 export const ACTION_SHEET_DEFS=Object.freeze({
  'parrot-flight':{...grid('../public/parrot/fly/flight.webp',4,2,256),
-  sha256:'a0aae8104778dd8891863b808adbff35ed5a9fb7e4091dd17345e2710b85b064'},
+  sha256:'fa7e33dcaaf62a8e8a485259da96a2b302ab7bb4465573cd5bf1b5f1bece14c7'},
  'parrot-bite':{...grid('../public/parrot/animations/bite.webp',2,1,256),
-  sha256:'acf8ce08840e37fac7c0f92e934360442296ca160aab874cd6e1eefbcb965bf8'},
+  sha256:'6733c9b3aeffe3494b859fe74af5d3cb7ee842d09be0a2b42fae188ee16c4afd'},
  'parrot-impact':{...grid('../public/parrot/animations/impact.webp',3,2,256),
-  sha256:'11fd0c99325e943f388289da94819e9703b3ddbc5af99deccc88a93c59da4ec3'},
+  sha256:'1e468778002106325c4b509df263637bee89cfd4ba2810754583f59332c0fb67'},
  'hawk-flight':{...grid('../public/hawk/fly/flight.webp',4,2,320),
   sha256:'3bddfd278dbe6377e57fc18d36f593b0178737f08ed6b37f447e4df444c32d9b'},
  'hawk-strike':{...grid('../public/hawk/animations/strike.webp',2,2,320),
