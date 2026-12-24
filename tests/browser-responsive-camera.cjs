@@ -15,9 +15,9 @@ fs.mkdirSync(OUT,{recursive:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await installWebglHarness(page);
    await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'domcontentloaded'});
-   await page.screenshot({path:path.join(OUT,width+'x'+height+'-menu.png')});
    await page.fill('#inputPlayer','Tela responsiva');
    await page.waitForFunction(()=>!document.querySelector('#btnStart').disabled,{timeout:30000});
+   await page.screenshot({path:path.join(OUT,width+'x'+height+'-menu.png')});
    await page.locator('#btnStart').click();
    const result=await page.evaluate(async()=>{
     const {game}=await import('/js/script.js');
