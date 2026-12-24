@@ -5,9 +5,10 @@ import {journeySeason, drawSeasonParticles} from './seasons.mjs';
 import {lightningFlashStrength, drawJourneyRain, drawWindGusts} from './weather.mjs';
 import {lightningStrikeAt} from './lightning.mjs';
 import {colorInfo} from './pixi-bird.mjs';
+import {ART_PALETTE, ART_DEPTH_RECESSION} from './art-tokens.mjs';
 
-const BACKGROUND_PALETTE = Object.freeze(['#dbe7b5', '#dde0a1', '#e6d8a0', '#d9e9b7']);
-const TINT_PALETTE = Object.freeze(['#bdcf8c', '#e4c16b', '#507b63', '#92bf74']);
+const BACKGROUND_PALETTE = ART_PALETTE.stageSky;
+const TINT_PALETTE = ART_PALETTE.stageTint;
 const DEFAULT_LIFE_STATE = Object.freeze({ elapsed: 0, mode: 'aventura', seed: 0 });
 const DEFAULT_PARTICLE_STATE = Object.freeze({ tutorial: true, elapsed: 0, mode: 'aventura', seed: 0 });
 
@@ -188,9 +189,9 @@ export function drawBackdrop(stage, time, offset = 0, stageIndex = 0, home = fal
   const scroll = home ? (reduced ? 0 : time * 24) : offset;
   const fragShade = stageIndex === 2 ? 1 - .14 * stageMix : stageIndex === 3 ? .86 + .14 * stageMix : 1;
   const stormDim = 1 - storm * .26 + flash * .28;
-  const skyDim = Math.max(.52, Math.min(1.12, stormDim * (1 - (1 - fragShade) * .45) * (home ? 1 : .95)));
-  const midDim = Math.max(.50, Math.min(1.08, stormDim * fragShade * (home ? 1 : .93)));
-  const nearDim = Math.max(.55, Math.min(1.1, (1 - storm * .20 + flash * .22) * (0.94 + fragShade * 0.06)));
+  const skyDim = Math.max(.52, Math.min(1.12, stormDim * (1 - (1 - fragShade) * .45) * (home ? 1 : ART_DEPTH_RECESSION.farDim)));
+  const midDim = Math.max(.50, Math.min(1.08, stormDim * fragShade * (home ? 1 : ART_DEPTH_RECESSION.midDim)));
+  const nearDim = Math.max(.55, Math.min(1.1, (1 - storm * .20 + flash * .22) * (0.94 + fragShade * 0.06) * (home ? 1 : ART_DEPTH_RECESSION.floorDim)));
   const coolB = storm * .08 + flash * .12 + winterLight * .05;
   const warmR = (stageIndex === 3 ? .04 * stageMix : 0) * (1 - storm);
   const farTint = packRgb(skyDim * (1 - storm * .06 + warmR), skyDim * (1 - storm * .02), skyDim + coolB * .5);
