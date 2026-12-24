@@ -1,11 +1,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),{launchChromium}=require('./helpers/pixi-webgl.cjs');
 (async()=>{
- const browser=await launchChromium({headless:false,args:['--window-size=1400,900']});
+ const browser=await launchChromium({headless:false,args:['--window-size=1400,900','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{
   const page=await browser.newPage({viewport:null,reducedMotion:'reduce'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:5501/',{waitUntil:'networkidle'});
-  await page.locator('#inputPlayer').fill('Tela real');await page.locator('#btnStart:not([disabled])').click({timeout:60000});
+  await page.locator('#inputPlayer').fill('Tela real');
+  try{await page.locator('#btnStart:not([disabled])').click({timeout:60000});}
+  catch(e){console.error('FULLSCREEN START CONTEXT',await page.evaluate(()=>({status:document.querySelector('#asset-status')?.textContent,hidden:document.querySelector('#asset-status')?.hidden})),errors);throw e;}
   await page.waitForFunction(()=>document.querySelector('#app').dataset.state==='countdown');
   await page.evaluate(async()=>{const g=(await import('/js/script.js')).game;g.state='playing';g.entities=[];g.nextSpawn=Infinity;g.invincible=99;g.y=320;g.vy=0;});
   await page.locator('#hud .fullscreen-toggle').click();

@@ -221,12 +221,13 @@ async function begin(page, name = 'Guardião da mata') {
         await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         assert.equal(await model(touch,g=>g.held),false);
         // Canceled touch clears held state; no sticky automatic flight.
+        await model(touch,g=>{g.y=320;g.vy=0;g.entities=[];g.nextSpawn=Infinity;});
         await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
         await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
         assert.equal(await model(touch,g=>g.held),false);
         if(await touch.evaluate(()=>!!document.fullscreenElement)){
             // Chromium cannot change window bounds while the game is fullscreen.
-            await touch.evaluate(()=>document.exitFullscreen());
+            await model(touch,g=>{g.state='playing';g.y=320;g.vy=0;g.entities=[];document.exitFullscreen();});
             await touch.locator('#pause-dialog').waitFor({state:'visible'});
             await touch.locator('#resume-button').tap();
             await playing(touch);
